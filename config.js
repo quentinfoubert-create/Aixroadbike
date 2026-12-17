@@ -11,9 +11,11 @@ window.SR_CONFIG = {
   supabaseUrl: '',
   supabaseAnonKey: '',
 
-  // Clé Google Maps du site (facultatif). OBLIGATOIREMENT restreinte au domaine du site
-  // (Google Cloud > Identifiants > Restrictions d'application > Sites web).
-  // Laisser vide = chaque utilisateur saisit sa propre clé dans Réglages.
+  // Jeton client Mapillary « MLY|… » (facultatif) : ajoute des photos de rue à celles de Panoramax.
+  mapillaryToken: '',
+
+  // Clé Google Maps (facultatif, PAYANT au-delà du quota gratuit). Laisser vide = mode 100 % gratuit
+  // (Panoramax + OpenStreetMap). Si vous en mettez une : restreinte au domaine du site + budget Google.
   googleMapsKey: '',
 
   // Client ID de l'application Strava (public). Le Client Secret va UNIQUEMENT

@@ -1,11 +1,16 @@
-# StreetRide – home trainer & Google Street View
+# StreetRide – home trainer dans les vraies rues
 
-Application web pour rouler sur son home trainer **dans les vraies rues** (Google Street View), avec une résistance qui suit la pente du parcours.
+Application web pour rouler sur son home trainer **dans les vraies rues**, avec une résistance qui suit la pente du parcours.
+
+**100 % gratuit, sans clé ni carte bancaire** : photos de rue libres, carte OpenStreetMap, itinéraires et altitudes issus de services publics gratuits. Google Street View reste disponible en option pour qui fournit sa propre clé.
 
 ## Fonctionnalités
 
 - **Pilotage du home trainer** en Bluetooth FTMS : Decathlon Van Rysel (D100, D500, RCR), Elite (Suito, Direto, Zumo, Tuo, Justo, Avanti…), Wahoo, Tacx… Mode pente simulée avec réglage de difficulté, ou mode ERG. Les modèles « Cycling Power » sans pilotage sont pris en charge en lecture seule.
-- **Street View** qui défile au rythme de la vitesse virtuelle, calculée à partir de la puissance, du poids et de la pente réelle.
+- **Photos de rue** qui défilent au rythme de la vitesse virtuelle (calculée à partir de la puissance, du poids et de la pente réelle) :
+  - photos 360° projetées en perspective et tournées dans le sens du parcours ;
+  - fondu enchaîné et léger effet d'avancée entre deux photos ;
+  - là où personne n'a encore photographié la route, la carte passe en plein écran.
 - **Encarts façon Whoosh** : temps, distance, vitesse et vitesse moyenne, puissance (3 s) et puissance moyenne, NP, W/kg, cadence, FC, pente, D+.
 - **Annonce des montées**, en bandeau et à la voix : « Dans 1 km : montée de 2,3 km à 6,8 % », sommet, passages raides, descentes.
 - **Parcours** :
@@ -33,16 +38,21 @@ L'hébergement gratuit GitHub Pages exige un dépôt **public** (le code ne cont
 2. **Settings → Pages → Build and deployment** : Source = *Deploy from a branch*, Branch = `main`, dossier `/ (root)` → **Save**
 3. Après une ou deux minutes, le site est en ligne : `https://<votre-compte>.github.io/<nom-du-dépôt>/`
 
-### 2. Clé Google Maps
+### 2. Images, cartes et itinéraires : rien à faire
 
-1. Sur [console.cloud.google.com](https://console.cloud.google.com), créez un projet et activez ces API : **Maps JavaScript API**, **Directions API**, **Elevation API**, **Geocoding API**.
-2. **Identifiants → Créer une clé API**, puis :
-   - **Restrictions d'application** : *Sites web*, avec `https://<votre-compte>.github.io/*`
-   - **Restrictions d'API** : les 4 API ci-dessus
-3. **Facturation → Budgets et alertes** : créez un budget (par exemple 10 €) avec une alerte à 50 %.
-4. Collez la clé dans `config.js` (champ `googleMapsKey`).
+Par défaut, l'app n'utilise que des services gratuits, sans inscription :
 
-Si vous laissez la clé vide, chaque utilisateur devra saisir sa propre clé dans les Réglages.
+| Besoin | Service | Remarque |
+|---|---|---|
+| Photos de rue | [Panoramax](https://panoramax.fr) (licences libres, dont l'IGN et OpenStreetMap France) | Couverture variable : bonne en ville et sur les grands axes, plus clairsemée en montagne. Chacun peut l'enrichir en filmant ses sorties (caméra 360° ou smartphone). |
+| Carte | OpenStreetMap | |
+| Itinéraires vélo | [BRouter](https://brouter.de) (profil route), secours OSRM | |
+| Altitudes | IGN Géoplateforme (RGE ALTI, très précis en France), secours Open-Meteo | |
+| Recherche de lieux | Nominatim (OpenStreetMap), secours Base Adresse Nationale | |
+
+**Facultatif :**
+- **Mapillary**, pour ajouter des photos. Créez une application sur [mapillary.com/dashboard/developers](https://www.mapillary.com/dashboard/developers) et copiez le *Client Token* (`MLY|…`). Collez-le dans `config.js` (`mapillaryToken`) ou dans les Réglages de l'app.
+- **Google Street View**, pour plus d'images. Cette option est payante au-delà d'un quota mensuel et demande une carte bancaire chez Google. Chaque utilisateur peut coller sa propre clé dans Réglages, rubrique « Option avancée ». Si vous mettez une clé dans `config.js`, restreignez-la à votre domaine et fixez un budget.
 
 ### 3. Serveur Supabase (comptes, défis, classements)
 
@@ -65,7 +75,7 @@ Si vous laissez la clé vide, chaque utilisateur devra saisir sa propre clé dan
 
 ## Utilisation locale (sans hébergement)
 
-Téléchargez le dépôt, puis lancez `lancer-streetride-windows.bat` ou `lancer-streetride-mac.command` (Python requis). L'app s'ouvre sur `http://localhost:8765`. Sans configuration, elle fonctionne en mode local : comptes sur l'appareil, défis par fichier.
+Téléchargez le dépôt, puis lancez `lancer-streetride-windows.bat` ou `lancer-streetride-mac.command` (Python requis). L'app s'ouvre sur `http://localhost:8765`. Sans configuration, elle fonctionne en mode local : comptes sur l'appareil, défis par fichier. Les photos, la carte et les itinéraires marchent dès le départ.
 
 ## Données et confidentialité
 
@@ -82,7 +92,8 @@ Téléchargez le dépôt, puis lancez `lancer-streetride-windows.bat` ou `lancer
 | Fichier | Rôle |
 |---|---|
 | `index.html` | L'application complète |
-| `config.js` | Configuration publique du site (Supabase, clé Google, Strava Client ID) |
+| `config.js` | Configuration publique du site (Supabase, Strava Client ID, jeton Mapillary facultatif) |
+| `vendor/` | Bibliothèques Leaflet (carte) et supabase-js, hébergées avec le site |
 | `supabase/schema.sql` | Tables et règles de sécurité de la base |
 | `supabase/functions/strava-token/` | Échange sécurisé des jetons Strava |
 | `manifest.webmanifest`, `sw.js`, `icons/` | Installation sur Android (PWA) |

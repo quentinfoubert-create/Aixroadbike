@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>StreetRide – Home trainer & Street View</title>
-<meta name="description" content="Roulez sur votre home trainer dans les vraies rues (Google Street View), avec pente simulée, séances, défis et classements.">
+<title>StreetRide – Home trainer dans les vraies rues</title>
+<meta name="description" content="Roulez sur votre home trainer dans les vraies rues (photos de rue libres Panoramax, carte OpenStreetMap), avec pente simulée, séances, défis et classements.">
 <meta name="theme-color" content="#0f1115">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -26,6 +26,9 @@ label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
 #svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
 #svFallback b{color:var(--fg);font-size:22px}
+#pvCanvas,#pvFlat{position:absolute;inset:0;width:100%;height:100%;display:block}
+#pvFlat{background:#111 center/cover no-repeat}
+#pvAttr{position:absolute;left:50%;bottom:148px;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:2px 8px;border-radius:8px;display:none;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
 #noPano{position:absolute;bottom:250px;left:50%;transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:20px;font-size:13px;display:none}
 /* Encarts façon Whoosh */
 .tiles{position:absolute;display:flex;gap:6px}
@@ -54,7 +57,10 @@ label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #wkNow{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
 #wkTarget{font-size:30px;font-weight:800}
 #wkDelta{font-size:15px;font-weight:700}
-#minimap{position:absolute;right:10px;bottom:152px;width:250px;height:180px;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#1b1f27}
+#minimap{position:absolute;right:10px;bottom:152px;width:250px;height:180px;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#1b1f27;z-index:1}
+#minimap.big{left:0;top:0;right:0;bottom:0;width:auto!important;height:auto!important;border-radius:0;border:0}
+.tiles,#banner,#climb,#wk,#profileWrap,#bar,#noPano,#pvAttr{z-index:2}
+#minimap .leaflet-control-attribution{font-size:9px}
 #profileWrap{position:absolute;left:10px;right:10px;bottom:56px;height:88px;background:var(--panel);border-radius:12px;overflow:hidden}
 #profile{width:100%;height:100%;display:block}
 #profInfo{position:absolute;left:10px;top:6px;font-size:12px;color:var(--mut);pointer-events:none}
@@ -97,9 +103,10 @@ body:not(.cloud) .cloudOnly{display:none!important}
 </style>
 </head>
 <body>
-<div id="svFallback"><b>StreetRide</b><div>Ouvrez le menu pour régler votre clé Google, connecter le home trainer et choisir un parcours.</div></div>
+<div id="svFallback"><b>StreetRide</b><div>Ouvrez le menu pour connecter le home trainer et choisir un parcours. Aucune clé ni abonnement nécessaire.</div></div>
 <div id="sv" style="display:none"></div>
-<div id="noPano">Pas d'image Street View à cet endroit, on continue…</div>
+<div id="noPano">Pas de photo de rue ici, on continue…</div>
+<div id="pvAttr"></div>
 
 <div id="tilesTop" class="tiles">
   <div class="tile"><div class="tl">Temps</div><div class="tv" id="tTime">0:00</div><div class="ts" id="tClock"></div></div>
@@ -192,8 +199,16 @@ body:not(.cloud) .cloudOnly{display:none!important}
       Pour un modèle qui ne transmet que la puissance (Bluetooth « Cycling Power »), l'app affiche les données mais ne peut pas régler la résistance. Fermez les autres apps (Zwift, My E-Training…) avant de connecter.</p>
     </div>
     <div class="box">
-      <b>Clé Google Maps</b> <span class="hint" id="keyHint">(commune à tous les comptes)</span>
-      <div class="row"><input id="sKey" style="flex:1;min-width:300px" placeholder="AIza..."><button id="bKey">Charger Google Maps</button></div>
+      <b>Images de rue et carte</b> <span class="hint">(gratuit, sans clé, commun à tous les comptes)</span>
+      <p class="hint">Photos de rue <b>Panoramax</b> (base libre et collaborative, dont l'IGN), carte <b>OpenStreetMap</b>, itinéraires vélo <b>BRouter</b>, altitudes <b>Open-Meteo</b>. Là où personne n'a encore photographié la route, l'app bascule sur la carte en grand. Vous pouvez enrichir la base en filmant vos sorties avec une caméra 360° ou un smartphone : <a href="https://panoramax.fr" target="_blank" rel="noopener">panoramax.fr</a>.</p>
+      <div class="row">
+        <div><label>Qualité des photos</label><select id="sPxQ"><option value="sd">Standard (~0,4 Mo/photo)</option><option value="hd">Haute définition (lourd)</option></select></div>
+        <div style="flex:1;min-width:260px"><label>Jeton Mapillary (facultatif, ajoute des photos)</label><input id="sMly" style="width:100%" placeholder="MLY|…"></div>
+      </div>
+      <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">Option avancée : Google Street View (clé Google personnelle)</summary>
+        <p class="hint">Plus d'images, mais Google demande une carte bancaire et facture au-delà d'un quota mensuel gratuit. Laissez vide pour rester 100 % gratuit.</p>
+        <div class="row"><input id="sKey" style="flex:1;min-width:300px" placeholder="AIza..."><button id="bKey">Enregistrer</button></div>
+      </details>
     </div>
     <div class="box">
       <b>Profil du cycliste</b>
@@ -202,7 +217,7 @@ body:not(.cloud) .cloudOnly{display:none!important}
         <div><label>Poids cycliste (kg)</label><input type="number" id="sWeight"></div>
         <div><label>Poids vélo (kg)</label><input type="number" id="sBike"></div>
         <div><label>Difficulté des pentes (%)</label><input type="number" id="sDiff" min="0" max="100" step="5"></div>
-        <div><label>Image Street View tous les (m)</label><input type="number" id="sStep" min="5" max="50"></div>
+        <div><label>Changer d'image au plus tous les (m)</label><input type="number" id="sStep" min="5" max="50"></div>
       </div>
       <p class="hint">Difficulté à 50 % : une pente réelle de 8 % est envoyée au home trainer comme 4 %. La vitesse virtuelle est toujours calculée sur la pente réelle.</p>
     </div>
@@ -331,7 +346,7 @@ const kmTxt=m=>m>=1000?fr(m/1000)+' km':Math.round(m)+' m';
 const fileSafe=s=>String(s).replace(/[^\w\-àâçéèêëîïôûùüÿñæœ ]+/gi,'_').slice(0,60);
 
 /* ============ Configuration du site (config.js) ============ */
-const CFG=Object.assign({appName:'StreetRide',supabaseUrl:'',supabaseAnonKey:'',googleMapsKey:'',stravaClientId:''},window.SR_CONFIG||{});
+const CFG=Object.assign({appName:'StreetRide',supabaseUrl:'',supabaseAnonKey:'',googleMapsKey:'',mapillaryToken:'',stravaClientId:''},window.SR_CONFIG||{});
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Chargement impossible : '+src));document.head.appendChild(s)})}
 // Empreinte stable d'un parcours (pour regrouper les classements)
 function routeIdOf(c){const str=JSON.stringify(c.p);let h1=0x811c9dc5,h2=0x01000193;for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i);h1=Math.imul(h1^ch,16777619);h2=Math.imul(h2^ch,2246822519)^(h1>>>7)}return 'r'+(h1>>>0).toString(16).padStart(8,'0')+(h2>>>0).toString(16).padStart(8,'0')+c.p.length.toString(16)}
@@ -339,7 +354,7 @@ function routeIdOf(c){const str=JSON.stringify(c.p);let h1=0x811c9dc5,h2=0x01000
 let sb=null,cloudUser=null,pushT=null,cloudBusy=false;
 function cloudBound(){return !!(sb&&cloudUser&&S.cloudUid===cloudUser.id)}
 /* ============ Comptes ============ */
-const GS=Object.assign({apiKey:'',svStep:12,stravaId:'',stravaSecret:'',voice:true},load('sr_global',{}));
+const GS=Object.assign({apiKey:'',svStep:10,pxQ:'sd',mlyToken:'',stravaId:'',stravaSecret:'',voice:true},load('sr_global',{}));
 const googleKey=()=>GS.apiKey||CFG.googleMapsKey;
 const PDEF={name:'Moi',ftp:200,weight:75,bike:9,difficulty:50,crr:0.004,cda:0.32,start:'',startLL:null,rProf:'vallonne',rMode:'loop',end:'',rAsc:600,cloudUid:null,publish:true,plan:null,history:[],strava:null};
 let accounts=load('sr_accounts',null);
@@ -437,53 +452,166 @@ function routeToGPX(r){
 const compactRoute=r=>({name:r.name,p:r.pts.filter((p,i)=>i%2===0||i===r.pts.length-1).map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5),+p.ele.toFixed(1)])});
 const expandRoute=(c,id)=>{const r=buildRoute(c.p.map(a=>({lat:a[0],lon:a[1],ele:a[2]})),c.name);r.cloudId=id||routeIdOf(c);return r};
 
-/* ============ Google Maps ============ */
-let G=null,pano=null,svService=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null;
+/* ============ Cartes, itinéraires, altitudes ============
+   Mode gratuit (par défaut, sans clé) : carte OpenStreetMap, itinéraires BRouter (repli OSRM),
+   altitudes BRouter / Open-Meteo, lieux Nominatim (repli Base Adresse Nationale), photos Panoramax (+ Mapillary si jeton).
+   Mode Google (facultatif) : seulement si une clé Google est fournie. */
+let G=null,pano=null,svService=null,LF=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null,mapsP=null;
+async function getJSON(url,ms=25000){
+  const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
+  try{const r=await fetch(url,{signal:c.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return await r.json()}
+  catch(e){if(e.name==='AbortError')throw new Error('Le service ne répond pas (délai dépassé)');throw e}
+  finally{clearTimeout(t)}
+}
 function loadMaps(key){
   return new Promise((res,rej)=>{
     if(window.google&&google.maps){res();return}
     window.__mapsReady=()=>res();
-    window.gm_authFailure=()=>toast('Clé Google refusée : vérifiez la clé et les API activées (Maps JavaScript, Directions, Elevation, Geocoding).',9000);
+    window.gm_authFailure=()=>toast('Clé Google refusée : vérifiez la clé, ou effacez-la dans Réglages pour revenir au mode gratuit.',9000);
     const s=document.createElement('script');
     s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=fr&region=FR&loading=async&callback=__mapsReady`;
     s.onerror=()=>rej(new Error('Impossible de charger Google Maps'));
     document.head.appendChild(s);
   });
 }
-async function initMaps(){
-  if(!googleKey())return false;
-  if(G)return true;
-  try{await loadMaps(googleKey())}catch(e){toast(e.message);return false}
+async function initGoogle(){
+  try{await loadMaps(googleKey())}catch(e){toast(e.message+' : mode gratuit utilisé.',6000);return false}
   G=google.maps;svService=new G.StreetViewService();
   $('#sv').style.display='block';$('#svFallback').style.display='none';
   pano=new G.StreetViewPanorama($('#sv'),{disableDefaultUI:true,linksControl:false,clickToGo:false,scrollwheel:false,showRoadLabels:false,motionTracking:false,addressControl:false,visible:true,pov:{heading:0,pitch:0}});
   miniMap=new G.Map($('#minimap'),{zoom:13,center:{lat:45.566,lng:5.92},disableDefaultUI:true,mapTypeId:'terrain',gestureHandling:'cooperative'});
-  if(route)showRouteOnMap();
   return true;
 }
+async function initFree(){
+  if(!window.L){
+    const l=document.createElement('link');l.rel='stylesheet';l.href='vendor/leaflet/leaflet.css';document.head.appendChild(l);
+    await loadScript('vendor/leaflet/leaflet.js');
+  }
+  LF=window.L;
+  miniMap=LF.map('minimap',{zoomControl:false,attributionControl:true}).setView([45.566,5.92],12);
+  miniMap.attributionControl.setPrefix(false);
+  LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'}).addTo(miniMap);
+  PV.init();
+  return true;
+}
+function initMaps(){
+  if(!mapsP)mapsP=(async()=>{
+    let ok=false;
+    if(googleKey())ok=await initGoogle();
+    if(!ok)ok=await initFree().catch(e=>{toast(e.message,8000);return false});
+    if(!ok){mapsP=null;return false}
+    if(route)showRouteOnMap();
+    updateFoot();
+    return true;
+  })();
+  return mapsP;
+}
 function showRouteOnMap(){
-  if(!G||!route)return;
-  if(miniLine)miniLine.setMap(null);
-  miniLine=new G.Polyline({path:route.pts.filter((p,i)=>i%3===0).map(p=>({lat:p.lat,lng:p.lon})),strokeColor:'#ff7a1a',strokeWeight:4,map:miniMap});
-  const b=new G.LatLngBounds();route.pts.forEach((p,i)=>{if(i%10===0)b.extend({lat:p.lat,lng:p.lon})});miniMap.fitBounds(b);
-  if(!miniMarker)miniMarker=new G.Marker({map:miniMap,zIndex:2,icon:{path:G.SymbolPath.CIRCLE,scale:7,fillColor:'#fff',fillOpacity:1,strokeColor:'#ff7a1a',strokeWeight:3}});
-  miniMarker.setPosition({lat:route.pts[0].lat,lng:route.pts[0].lon});
-  if(!ghostMarker)ghostMarker=new G.Marker({map:miniMap,zIndex:1,visible:!!ghost,icon:{path:G.SymbolPath.CIRCLE,scale:6,fillColor:'#3fa9f5',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+  if(!miniMap||!route)return;
+  const pts=route.pts.filter((p,i)=>i%3===0);
+  if(G){
+    if(miniLine)miniLine.setMap(null);
+    miniLine=new G.Polyline({path:pts.map(p=>({lat:p.lat,lng:p.lon})),strokeColor:'#ff7a1a',strokeWeight:4,map:miniMap});
+    const b=new G.LatLngBounds();route.pts.forEach((p,i)=>{if(i%10===0)b.extend({lat:p.lat,lng:p.lon})});miniMap.fitBounds(b);
+    if(!miniMarker)miniMarker=new G.Marker({map:miniMap,zIndex:2,icon:{path:G.SymbolPath.CIRCLE,scale:7,fillColor:'#fff',fillOpacity:1,strokeColor:'#ff7a1a',strokeWeight:3}});
+    if(!ghostMarker)ghostMarker=new G.Marker({map:miniMap,zIndex:1,visible:false,icon:{path:G.SymbolPath.CIRCLE,scale:6,fillColor:'#3fa9f5',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+  }else{
+    if(miniLine)miniLine.remove();
+    miniLine=LF.polyline(pts.map(p=>[p.lat,p.lon]),{color:'#ff7a1a',weight:4,opacity:.9}).addTo(miniMap);
+    miniMap.invalidateSize();miniMap.fitBounds(miniLine.getBounds(),{padding:[12,12]});
+    if(!ghostMarker)ghostMarker=LF.circleMarker([0,0],{radius:6,color:'#fff',weight:2,fillColor:'#3fa9f5',fillOpacity:1,opacity:0}).addTo(miniMap);
+    if(!miniMarker)miniMarker=LF.circleMarker([0,0],{radius:7,color:'#ff7a1a',weight:3,fillColor:'#fff',fillOpacity:1}).addTo(miniMap);
+    PV.reset();
+  }
+  mapSetPos(route.pts[0],false);mapSetGhost(ghost?route.pts[0]:null);
   svLastD=-1e9;updateSV(true);
 }
+function mapSetPos(p,follow){
+  if(!miniMarker||!p)return;
+  if(G){miniMarker.setPosition({lat:p.lat,lng:p.lon});return}
+  miniMarker.setLatLng([p.lat,p.lon]);
+  if(follow){if(miniMap.getZoom()<15)miniMap.setView([p.lat,p.lon],15,{animate:false});else miniMap.panTo([p.lat,p.lon],{animate:false})}
+}
+function mapSetGhost(p){
+  if(!ghostMarker)return;
+  if(G){ghostMarker.setVisible(!!p);if(p)ghostMarker.setPosition({lat:p.lat,lng:p.lon});return}
+  if(p){ghostMarker.setLatLng([p.lat,p.lon]);ghostMarker.setStyle({opacity:1,fillOpacity:1})}else ghostMarker.setStyle({opacity:0,fillOpacity:0});
+}
+// --- Altitudes ---
+async function openMeteoElev(pts){
+  const out=[];
+  for(let i=0;i<pts.length;i+=100){
+    const ch=pts.slice(i,i+100);let j;
+    try{j=await getJSON(`https://api.open-meteo.com/v1/elevation?latitude=${ch.map(p=>p.lat.toFixed(5)).join(',')}&longitude=${ch.map(p=>p.lon.toFixed(5)).join(',')}`)}
+    catch(e){throw new Error(e.status===429?'Le service gratuit d\'altitudes (Open-Meteo) est saturé : réessayez dans quelques minutes.':'Altitudes indisponibles ('+e.message+')')}
+    if(!j.elevation||j.elevation.length!==ch.length)throw new Error('Altitudes indisponibles');
+    out.push(...j.elevation);
+  }
+  return out;
+}
+// IGN (RGE ALTI, très précis en France, sans clé) puis Open-Meteo pour le reste du monde
+async function freeElev(pts){
+  let E=null;
+  try{
+    E=[];
+    for(let i=0;i<pts.length;i+=200){
+      const ch=pts.slice(i,i+200);
+      const j=await getJSON(`https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=${ch.map(p=>p.lon.toFixed(5)).join('|')}&lat=${ch.map(p=>p.lat.toFixed(5)).join('|')}&resource=ign_rge_alti_wld&zonly=true`,20000);
+      if(!j.elevations||j.elevations.length!==ch.length)throw new Error('réponse IGN incomplète');
+      E.push(...j.elevations);
+    }
+  }catch(e){console.warn('IGN',e);E=null}
+  const miss=E?E.map((v,i)=>v>-1000?-1:i).filter(i=>i>=0):pts.map((p,i)=>i);
+  if(miss.length){const O=await openMeteoElev(miss.map(i=>pts[i]));if(!E)E=new Array(pts.length);miss.forEach((i,k)=>E[i]=O[k])}
+  return E;
+}
 async function fillElevation(r){
-  if(!G)throw new Error('Google Maps doit être chargé pour obtenir les altitudes');
-  const es=new G.ElevationService();
-  const n=r.pts.length,stride=Math.max(1,Math.ceil(n/250));
-  const path=[];for(let i=0;i<n;i+=stride)path.push({lat:r.pts[i].lat,lng:r.pts[i].lon});
-  const last=r.pts[n-1];path.push({lat:last.lat,lng:last.lon});
-  const {results}=await es.getElevationAlongPath({path,samples:clamp(Math.ceil(r.total/40),2,512)});
-  const E=results.map(x=>x.elevation);
+  const n=r.pts.length;let E;
+  if(G){
+    const es=new G.ElevationService();
+    const stride=Math.max(1,Math.ceil(n/250));
+    const path=[];for(let i=0;i<n;i+=stride)path.push({lat:r.pts[i].lat,lng:r.pts[i].lon});
+    const last=r.pts[n-1];path.push({lat:last.lat,lng:last.lon});
+    const {results}=await es.getElevationAlongPath({path,samples:clamp(Math.ceil(r.total/40),2,512)});
+    E=results.map(x=>x.elevation);
+  }else{
+    const m=clamp(Math.ceil(r.total/50),2,400),S=[];
+    for(let k=0;k<m;k++)S.push(r.pts[Math.round(k*(n-1)/(m-1))]);
+    E=await freeElev(S);
+  }
   for(const p of r.pts){const f=p.d/r.total*(E.length-1);const i=Math.min(Math.floor(f),E.length-2);const t=f-i;p.ele=E[i]+(E[i+1]-E[i])*t}
   finalizeEle(r);
 }
-async function geocode(q){const gc=new G.Geocoder();const {results}=await gc.geocode({address:q,region:'fr'});if(!results.length)throw new Error('Adresse introuvable');const l=results[0].geometry.location;return{lat:l.lat(),lon:l.lng()}}
+// --- Lieux ---
+async function geocode(q){
+  if(G){const gc=new G.Geocoder();const {results}=await gc.geocode({address:q,region:'fr'});if(!results.length)throw new Error('Adresse introuvable : '+q);const l=results[0].geometry.location;return{lat:l.lat(),lon:l.lng()}}
+  try{const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&q='+encodeURIComponent(q),12000);if(j.length)return{lat:+j[0].lat,lon:+j[0].lon}}catch(e){console.warn('Nominatim',e)}
+  try{const j=await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q),12000);if(j.features&&j.features.length){const c=j.features[0].geometry.coordinates;return{lat:c[1],lon:c[0]}}}catch(e){console.warn('BAN',e)}
+  throw new Error('Lieu introuvable : '+q+' (essayez « ville, pays » ou des coordonnées « 45.57, 5.92 »)');
+}
+// --- Itinéraires vélo ---
+async function brouter(pts,alt){
+  const ll=pts.map(p=>p.lon.toFixed(6)+','+p.lat.toFixed(6)).join('|');
+  const j=await getJSON(`https://brouter.de/brouter?lonlats=${ll}&profile=fastbike&alternativeidx=${alt||0}&format=geojson`,45000);
+  const c=j.features&&j.features[0]&&j.features[0].geometry.coordinates;
+  if(!c||c.length<2)throw new Error('Pas d\'itinéraire');
+  return c.map(x=>({lat:x[1],lon:x[0],ele:x.length>2&&isFinite(x[2])?x[2]:null}));
+}
+async function osrm(pts,alts){
+  const j=await getJSON(`https://routing.openstreetmap.de/routed-bike/route/v1/driving/${pts.map(p=>p.lon.toFixed(6)+','+p.lat.toFixed(6)).join(';')}?overview=full&geometries=geojson&alternatives=${alts?'true':'false'}`,30000);
+  if(j.code!=='Ok'||!j.routes||!j.routes.length)throw new Error('Pas d\'itinéraire');
+  return j.routes.map(r=>r.geometry.coordinates.map(x=>({lat:x[1],lon:x[0],ele:null})));
+}
+// Recale un point tiré au hasard sur la route cyclable la plus proche (évite les points dans un lac, une forêt, une impasse privée)
+async function snapPt(p){try{const j=await getJSON(`https://routing.openstreetmap.de/routed-bike/nearest/v1/driving/${p.lon.toFixed(6)},${p.lat.toFixed(6)}?number=1`,8000);const l=j.waypoints[0].location;return{lat:l[1],lon:l[0]}}catch(e){return p}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function freeRoute(pts){
+  const P=[pts[0],...await Promise.all(pts.slice(1,-1).map(snapPt)),pts[pts.length-1]];
+  for(let k=0;k<2;k++){try{return await brouter(P,0)}catch(e){console.warn('BRouter',e.message);if(k===0)await sleep(1200)}}
+  return (await osrm(P,false))[0];
+}
 async function directionsLoop(start,wps){
+  if(!G)return freeRoute([start,...wps,start]);
   const ds=new G.DirectionsService();
   const req=mode=>({origin:{lat:start.lat,lng:start.lon},destination:{lat:start.lat,lng:start.lon},waypoints:wps.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true});
   let res;
@@ -501,14 +629,16 @@ function scoreRoute(rt,tg){
   else if(tg.band){const[a,b]=tg.band;if(rt.mpk<a)sc+=(a-rt.mpk)/Math.max(a,4);else if(rt.mpk>b)sc+=(rt.mpk-b)/b}
   return sc;
 }
-async function makeCandidate(path,tg){const rt=buildRoute(path,'');await fillElevation(rt);rt.score=scoreRoute(rt,tg);const prev=route;route=rt;try{rt.nClimbs=detectClimbs().length}finally{route=prev}return rt}
-// Sonde le relief dans 8 directions autour du départ (1 seule requête Elevation)
+async function makeCandidate(path,tg){const rt=buildRoute(path,'');if(!rt.hasEle)await fillElevation(rt);rt.score=scoreRoute(rt,tg);const prev=route;route=rt;try{rt.nClimbs=detectClimbs().length}finally{route=prev}return rt}
+// Sonde le relief dans 8 directions autour du départ (1 seule requête d'altitudes)
 async function reliefProbe(start,r){
-  const es=new G.ElevationService();const locs=[start];
+  const locs=[start];
   for(let k=0;k<8;k++)for(const f of [0.5,1,1.6])locs.push(destPt(start,k*45,r*f));
-  const {results}=await es.getElevationForLocations({locations:locs.map(p=>({lat:p.lat,lng:p.lon}))});
-  const e0=results[0].elevation,sc=[];
-  for(let k=0;k<8;k++){const e=[e0,...[0,1,2].map(j=>results[1+k*3+j].elevation)];let v=0;for(let j=1;j<e.length;j++)v+=Math.abs(e[j]-e[j-1]);sc.push(v)}
+  let el;
+  if(G){const es=new G.ElevationService();const {results}=await es.getElevationForLocations({locations:locs.map(p=>({lat:p.lat,lng:p.lon}))});el=results.map(x=>x.elevation)}
+  else el=await freeElev(locs);
+  const sc=[];
+  for(let k=0;k<8;k++){const e=[el[0],...[0,1,2].map(j=>el[1+k*3+j])];let v=0;for(let j=1;j<e.length;j++)v+=Math.abs(e[j]-e[j-1]);sc.push(v)}
   return sc;
 }
 async function generateLoop(start,tg,label){
@@ -540,6 +670,13 @@ async function generateLoop(start,tg,label){
   return cands;
 }
 async function directionsAB(a,b,vias,alts){
+  if(!G){
+    if(vias.length||!alts)return [await freeRoute([a,...vias,b])];
+    const out=[];
+    for(let k=0;k<3;k++){try{out.push(await brouter([a,b],k))}catch(e){if(!k)console.warn('BRouter',e);break}}
+    if(!out.length)return osrm([a,b],true);
+    return out;
+  }
   const ds=new G.DirectionsService();
   const req=mode=>({origin:{lat:a.lat,lng:a.lon},destination:{lat:b.lat,lng:b.lon},waypoints:vias.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true,provideRouteAlternatives:!!alts&&!vias.length});
   let res;try{res=await ds.route(req(G.TravelMode.BICYCLING))}catch(e){res=await ds.route(req(G.TravelMode.DRIVING))}
@@ -580,7 +717,7 @@ function renderCands(){
 async function setRoute(r,keepGhost){
   route=r;climbs=detectClimbs();r.nClimbs=climbs.length;if(!r.cloudId&&r.hasEle){r.compact=compactRoute(r);r.cloudId=routeIdOf(r.compact)}if(!keepGhost){ghost=null;renderGhost()}
   resetRide();drawProfileBg();drawProfile();updateRouteInfo();
-  if(G)showRouteOnMap();
+  showRouteOnMap();
   if(sb)renderLeaderboard();
 }
 function updateRouteInfo(){
@@ -590,10 +727,11 @@ function updateRouteInfo(){
   updateFoot();
 }
 
-/* ============ Street View ============ */
+/* ============ Images de rue ============ */
 let svPending=false,svLastD=-1e9,svPanoId=null,svMiss=0;
-function updateSV(force){
-  if(!G||!pano||!route||svPending)return;
+function updateSV(force){if(G)updateGoogleSV(force);else if(LF)PV.update(force)}
+function updateGoogleSV(force){
+  if(!pano||!route||svPending)return;
   if(!force&&Math.abs(ride.dist-svLastD)<GS.svStep)return;
   svPending=true;const d=ride.dist;const p=posAt(d);
   svService.getPanorama({location:{lat:p.lat,lng:p.lon},radius:30,preference:G.StreetViewPreference.NEAREST,sources:[G.StreetViewSource.OUTDOOR]})
@@ -608,6 +746,201 @@ function updateSV(force){
    .catch(()=>{svMiss++;if(svMiss>2)$('#noPano').style.display='block'})
    .finally(()=>{svPending=false;svLastD=d});
 }
+const angDiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
+const angDelta=(from,to)=>((to-from)%360+540)%360-180;
+const mapillaryToken=()=>GS.mlyToken||CFG.mapillaryToken;
+/* Photos libres : Panoramax (photos 360° et classiques, licences libres) + Mapillary si un jeton est fourni.
+   Les 360° sont projetées en WebGL et orientées vers la suite du parcours ; on change de photo au fil des mètres. */
+const PV={
+  CY:0.003,CX:0.004,cells:new Map(),queue:[],inflight:0,bad:new Set(),gen:0,
+  gl:null,cv:null,flat:null,L:[null,null],fadeT0:0,cur:null,loading:null,lastD:-1e9,missFrom:null,big:false,dSwitch:0,pitch:0,dirty:true,
+  init(){
+    const host=$('#sv');host.style.display='block';$('#svFallback').style.display='none';
+    this.cv=document.createElement('canvas');this.cv.id='pvCanvas';host.appendChild(this.cv);
+    try{this.gl=this.cv.getContext('webgl',{alpha:false,antialias:false})}catch(e){this.gl=null}
+    if(this.gl&&!this.setupGL())this.gl=null;
+    if(!this.gl){this.cv.remove();this.flat=document.createElement('div');this.flat.id='pvFlat';host.appendChild(this.flat)}
+    addEventListener('resize',()=>{this.dirty=true});
+    const loop=()=>{requestAnimationFrame(loop);try{this.frame()}catch(e){console.warn(e)}};loop();
+  },
+  setupGL(){
+    const gl=this.gl;
+    const vs=`attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.,1.);}`;
+    const fs=`precision highp float;varying vec2 v;uniform sampler2D t0,t1;uniform vec4 a0,a1;uniform float mixv,asp,pitch;
+const float PI=3.14159265;
+vec4 samp(sampler2D t,vec4 a){
+  if(a.x<0.5)return vec4(.06,.07,.09,1.);
+  if(a.x<1.5){
+    float f=1.1/a.w;
+    vec3 d=normalize(vec3(v.x*f,v.y*f/asp,1.));
+    float cp=cos(pitch),sp=sin(pitch);
+    d=vec3(d.x,d.y*cp+d.z*sp,d.z*cp-d.y*sp);
+    float lon=atan(d.x,d.z)+a.y;float lat=asin(clamp(d.y,-1.,1.));
+    return texture2D(t,vec2(fract(lon/(2.*PI)+.5),.5-lat/PI));
+  }
+  vec2 u=v*.5/a.w;float r=asp/a.z;if(r>1.)u.y/=r;else u.x*=r;
+  return texture2D(t,vec2(u.x+.5,.5-u.y));
+}
+void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor=c;}`;
+    const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(s));return null}return s};
+    const v=sh(gl.VERTEX_SHADER,vs),f=sh(gl.FRAGMENT_SHADER,fs);if(!v||!f)return false;
+    const pr=gl.createProgram();gl.attachShader(pr,v);gl.attachShader(pr,f);gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return false;
+    gl.useProgram(pr);this.u={};for(const n of ['t0','t1','a0','a1','mixv','asp','pitch'])this.u[n]=gl.getUniformLocation(pr,n);
+    gl.uniform1i(this.u.t0,0);gl.uniform1i(this.u.t1,1);
+    const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+    const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    this.maxTex=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE)||4096,8192);
+    return true;
+  },
+  reset(){
+    this.gen++;this.cur=null;this.loading=null;this.lastD=-1e9;this.missFrom=null;this.queue=[];
+    if(this.gl)for(const l of this.L)if(l)this.gl.deleteTexture(l.tex);
+    this.L=[null,null];this.dirty=true;if(this.flat)this.flat.style.backgroundImage='';
+    $('#pvAttr').style.display='none';$('#noPano').style.display='none';this.setBigMap(false);
+  },
+  // --- cache des photos par cellules (~330 m × 310 m) ---
+  keysNear(p,r){
+    const rl=r/110540,ro=r/(111320*Math.cos(p.lat*Math.PI/180)),out=[];
+    for(let i=Math.floor((p.lat-rl)/this.CY);i<=Math.floor((p.lat+rl)/this.CY);i++)
+      for(let j=Math.floor((p.lon-ro)/this.CX);j<=Math.floor((p.lon+ro)/this.CX);j++)out.push(i+'_'+j);
+    return out;
+  },
+  ensure(d){
+    for(let s=0;s<=600;s+=60){const p=posAt(Math.min(d+s,route.total));for(const k of this.keysNear(p,45))if(!this.cells.has(k)){this.cells.set(k,'loading');this.queue.push(k)}}
+    this.pump();
+  },
+  pump(){
+    while(this.inflight<2&&this.queue.length){const k=this.queue.shift();this.inflight++;
+      this.fetchCell(k).finally(()=>{this.inflight--;this.pump();if(route&&!this.loading&&(!this.cur||hav(this.cur,posAt(ride.dist))>45))this.update(true)})}
+  },
+  async fetchCell(k){
+    const [i,j]=k.split('_').map(Number);const b=[j*this.CX,i*this.CY,(j+1)*this.CX,(i+1)*this.CY].map(x=>x.toFixed(5)).join(',');
+    const out=[];let fails=0;
+    try{
+      const r=await getJSON(`https://api.panoramax.xyz/api/search?bbox=${b}&limit=200&sortby=-datetime`,20000);
+      for(const f of r.features||[]){
+        const pr=f.properties||{},a=f.assets||{};const as=(GS.pxQ==='hd'&&a.hd)?a.hd:(a.sd||a.hd);
+        if(!as||!f.geometry)continue;const fov=(pr['pers:interior_orientation']||{}).field_of_view;
+        out.push({id:'px:'+f.id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],az:pr['view:azimuth']??null,pano:fov>=359,url:as.href,
+          year:+String(pr.datetime||'').slice(0,4)||0,by:pr['geovisio:producer']||'',lic:pr.license||'',src:'Panoramax'});
+      }
+    }catch(e){console.warn('Panoramax',e);fails++}
+    const tok=mapillaryToken();
+    if(tok)try{
+      const r=await getJSON(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(tok)}&fields=id,thumb_2048_url,computed_compass_angle,compass_angle,computed_geometry,geometry,is_pano,captured_at,creator&bbox=${b}&limit=200`,20000);
+      for(const m of r.data||[]){const g=m.computed_geometry||m.geometry;if(!g||!m.thumb_2048_url)continue;
+        out.push({id:'ml:'+m.id,lon:g.coordinates[0],lat:g.coordinates[1],az:m.computed_compass_angle??m.compass_angle??null,pano:!!m.is_pano,url:m.thumb_2048_url,
+          year:m.captured_at?new Date(m.captured_at).getFullYear():0,by:(m.creator&&m.creator.username)||'',lic:'CC BY-SA 4.0',src:'Mapillary'})}
+    }catch(e){console.warn('Mapillary',e);fails++}
+    this.cells.set(k,out);
+    if(fails&&!out.length)setTimeout(()=>{if(this.cells.get(k)===out)this.cells.delete(k)},30000); // nouvel essai plus tard
+  },
+  // --- choix de la photo : proche, sur le parcours, un peu devant, dans le bon sens, récente ---
+  pick(d){
+    const p=posAt(d),h=d+20<=route.total?bearing(p,posAt(d+20)):bearing(posAt(Math.max(0,d-20)),p);
+    const kx=111320*Math.cos(p.lat*Math.PI/180),ky=110540,hr=h*Math.PI/180,ux=Math.sin(hr),uy=Math.cos(hr),yr=new Date().getFullYear();
+    let pending=false,best=null,bs=1e9,curS=null;
+    for(const k of this.keysNear(p,45)){const c=this.cells.get(k);if(!Array.isArray(c)){pending=true;continue}
+      for(const ph of c){
+        if(this.bad.has(ph.id))continue;
+        const dx=(ph.lon-p.lon)*kx,dy=(ph.lat-p.lat)*ky;if(dx*dx+dy*dy>40*40)continue;
+        const al=dx*ux+dy*uy,lat=Math.abs(dx*uy-dy*ux);
+        let s=lat*1.5+(al<0?-al*1.5:Math.max(0,al-12)*0.6);
+        if(!ph.pano){if(ph.az==null)continue;const df=angDiff(ph.az,h);if(df>45)continue;s+=6+df*0.3}
+        if(ph.year)s+=Math.max(0,yr-ph.year)*0.8;
+        if(this.cur&&ph.id===this.cur.id)curS=s;
+        if(s<bs){bs=s;best=ph}
+      }}
+    if(curS!=null&&curS<=bs+4)return this.cur;
+    if(!best)return pending?undefined:null;
+    return best;
+  },
+  update(force){
+    if(!route)return;
+    const d=ride.dist;this.ensure(d);
+    if(!force&&Math.abs(d-this.lastD)<GS.svStep)return;
+    const best=this.pick(d);
+    if(best===undefined)return; // photos en cours de chargement
+    this.lastD=d;
+    if(!best){
+      if(this.missFrom==null)this.missFrom=d;
+      const far=this.cur?hav(this.cur,posAt(d)):1e9,big=!this.cur||far>120;
+      this.setBigMap(big);
+      $('#noPano').textContent=big?'Pas de photo de rue ici : vue carte, on continue…':'Pas de photo de rue ici, on continue…';
+      $('#noPano').style.display=(big||far>45)?'block':'none';
+      return;
+    }
+    if(this.missFrom!=null){this.missFrom=null;$('#noPano').style.display='none'}
+    if(this.cur&&best.id===this.cur.id){this.setBigMap(false);return}
+    if(!this.loading)this.load(best);
+  },
+  async load(pic){
+    const gen=this.gen;this.loading=pic;
+    try{
+      const img=new Image();img.crossOrigin='anonymous';img.src=pic.url;await img.decode();
+      if(gen!==this.gen)return;
+      this.show(pic,img);this.setBigMap(false);
+    }catch(e){console.warn('Photo illisible',pic.url);this.bad.add(pic.id)}
+    finally{if(gen===this.gen)this.loading=null}
+  },
+  show(pic,img){
+    this.cur=pic;
+    const a=$('#pvAttr');a.textContent=`📷 ${pic.src}${pic.by?' · '+pic.by:''}${pic.year?' · '+pic.year:''}${pic.lic?' · '+pic.lic:''}`;a.style.display='block';
+    if(!this.gl){
+      const f=this.flat;f.style.backgroundImage=`url("${pic.url}")`;f.dataset.pano=pic.pano?'1':'';f.style.backgroundSize=pic.pano?'380% auto':'cover';
+      f.style.backgroundRepeat=pic.pano?'repeat-x':'no-repeat';this.flatPos();return;
+    }
+    const gl=this.gl;let src=img;
+    if(img.naturalWidth>this.maxTex){const c=document.createElement('canvas');c.width=this.maxTex;c.height=Math.round(img.naturalHeight*this.maxTex/img.naturalWidth);c.getContext('2d').drawImage(img,0,0,c.width,c.height);src=c}
+    const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+    const layer={tex:t,pic,asp:img.naturalWidth/img.naturalHeight,hd:null};
+    if(this.L[1]){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null}
+    if(!this.L[0]){this.L[0]=layer;this.dSwitch=ride.dist}else{this.L[1]=layer;this.fadeT0=performance.now()}
+    this.dirty=true;
+  },
+  headingFor(pic){
+    const d=ride.dist,ah=posAt(Math.min(d+25,route.total));
+    if(hav(pic,ah)>6)return bearing(pic,ah);
+    const p=posAt(d);return d+25<=route.total?bearing(p,posAt(d+25)):bearing(posAt(Math.max(0,d-25)),p);
+  },
+  flatPos(){
+    const f=this.flat;if(!f||!this.cur||!route)return;
+    if(!f.dataset.pano){f.style.backgroundPosition='center';return}
+    const W=f.clientWidth,Wd=W*3.8,yaw=angDelta(this.cur.az||0,this.headingFor(this.cur));
+    f.style.backgroundPosition=`${Math.round(W/2-Wd*(0.5+yaw/360))}px center`;
+  },
+  setBigMap(on){
+    if(on===this.big||!miniMap||G)return;this.big=on;
+    $('#minimap').classList.toggle('big',on);miniMap.invalidateSize();
+    if(route)mapSetPos(posAt(ride.dist),true);
+  },
+  frame(){
+    if(!this.gl){if(ride.running&&this.cur&&Math.random()<0.1)this.flatPos();return}
+    if(!this.L[0]||!route)return;
+    const gl=this.gl,now=performance.now();let mixv=0;
+    if(this.L[1]){mixv=clamp((now-this.fadeT0)/600,0,1);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=ride.dist}}
+    if(!this.L[1]&&!this.dirty&&!ride.running)return;
+    this.dirty=false;
+    const dpr=Math.min(devicePixelRatio||1,1.5),W=Math.round(this.cv.clientWidth*dpr),H=Math.round(this.cv.clientHeight*dpr);
+    if(!W||!H)return;
+    if(this.cv.width!==W||this.cv.height!==H){this.cv.width=W;this.cv.height=H}
+    gl.viewport(0,0,W,H);
+    const tp=route.hasEle?clamp(gradeAt(ride.dist)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.05;
+    const set=(i,l,zoom)=>{
+      if(!l){gl.uniform4f(this.u['a'+i],0,0,1,1);return}
+      gl.activeTexture(i?gl.TEXTURE1:gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,l.tex);
+      let yaw=0;
+      if(l.pic.pano){const th=this.headingFor(l.pic);if(l.hd==null)l.hd=th;else l.hd+=angDelta(l.hd,th)*0.08;yaw=angDelta(l.pic.az||0,l.hd)*Math.PI/180}
+      gl.uniform4f(this.u['a'+i],l.pic.pano?1:2,yaw,l.asp,zoom);
+    };
+    set(0,this.L[0],1+clamp((ride.dist-this.dSwitch)/45,0,0.3));
+    set(1,this.L[1],1);
+    gl.uniform1f(this.u.mixv,mixv);gl.uniform1f(this.u.asp,W/H);gl.uniform1f(this.u.pitch,this.pitch*Math.PI/180);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+  }
+};
 
 /* ============ Bluetooth : FTMS (Van Rysel, Elite, Wahoo…) + Cycling Power ============ */
 const BT={dev:null,cp:null,mode:null,q:Promise.resolve(),power:0,cad:0,cadTs:0,ts:0,ftmsPowTs:0,hr:0,hrTs:0,lastGrade:null,lastGradeT:0,lastErg:null,lastErgT:0,connected:false,lastCr:null,warned:false};
@@ -786,7 +1119,7 @@ function renderGhost(){
   $('#tileGhost').style.display=ghost?'block':'none';
   $('#ghostInfo').innerHTML=ghost?`Défi chargé : <b style="color:var(--blue)">${esc(ghost.name)}</b>, ${fr(ghost.d[ghost.d.length-1]/1000)} km en ${fmtTime(ghost.t[ghost.t.length-1])}. <button class="sm" id="bGhostOff">Retirer</button>`:'';
   const b=$('#bGhostOff');if(b)b.onclick=()=>{ghost=null;renderGhost();updateFoot()};
-  if(ghostMarker)ghostMarker.setVisible(!!ghost);
+  if(!ghost)mapSetGhost(null);
 }
 async function loadChallenge(c,label){
   const r=expandRoute(c.route,c.routeId);await setRoute(r,true);
@@ -932,7 +1265,7 @@ function updateHUD(){
     const gapS=gt==null?null:gt-ride.time; // >0 : vous êtes devant
     const el=$('#tGhost');el.textContent=gapS==null?'arrivé':(gapS>=0?'+':'−')+fmtTime(Math.abs(gapS));el.style.color=gapS==null||gapS<0?'var(--bad)':'var(--ok)';
     $('#tGhostName').textContent='vs '+ghost.name;$('#tGhostM').textContent=(gapM>=0?'devant de ':'derrière de ')+kmTxt(Math.abs(gapM));
-    if(ghostMarker&&route){const p=posAt(gd%route.total);ghostMarker.setPosition({lat:p.lat,lng:p.lon})}}
+    if(route)mapSetGhost(posAt(gd%route.total))}
   drawProfile();updateClimbPanel();
   if(workout){const t=wkTargetAt(workout,ride.wkT);drawWorkout($('#wkCanvas'),workout,Math.min(ride.wkT,workout.dur));
     if(t){const tw=Math.round(t.p*S.ftp);$('#wkLabel').textContent=t.s.label+(t.s.cad?` · ${t.s.cad} rpm`:'');$('#wkTarget').textContent=tw+' W';$('#wkTarget').style.color=zoneCol(t.p);
@@ -941,7 +1274,7 @@ function updateHUD(){
     else{$('#wkLabel').textContent='Séance terminée ✅ – roulez libre';$('#wkTarget').textContent='–';$('#wkDelta').textContent='';
       if(workout.planRef&&S.plan&&!workout._marked){workout._marked=true;const r=workout.planRef;if(S.plan.weeks[r.wi]&&S.plan.weeks[r.wi][r.si]){S.plan.weeks[r.wi][r.si].done=true;saveProfile();renderPlan()}}
       if($('#ergChk').checked)$('#ergChk').checked=false}}
-  if(G&&miniMarker&&route&&now-mapT>1000){mapT=now;const p=posAt(ride.dist);miniMarker.setPosition({lat:p.lat,lng:p.lon})}
+  if(miniMarker&&route&&now-mapT>1000){mapT=now;mapSetPos(posAt(ride.dist),!G&&(ride.running||PV.big))}
 }
 setInterval(tick,200);
 
@@ -1064,7 +1397,7 @@ async function stravaUpload(){
   try{
     el.textContent='Envoi vers Strava…';
     const fd=new FormData();fd.append('file',new Blob([toFIT(lastSummary.rec,lastSummary.h.stats)],{type:'application/octet-stream'}),'streetride.fit');
-    fd.append('data_type','fit');fd.append('name',lastSummary.name);fd.append('description','Sortie home trainer StreetRide (Street View)');fd.append('trainer','1');fd.append('external_id','streetride-'+lastSummary.h.date);
+    fd.append('data_type','fit');fd.append('name',lastSummary.name);fd.append('description','Sortie home trainer StreetRide');fd.append('trainer','1');fd.append('external_id','streetride-'+lastSummary.h.date);
     let up=await (await stravaApi('/uploads',{method:'POST',body:fd})).json();
     for(let i=0;i<15&&!up.activity_id&&!up.error;i++){await new Promise(r=>setTimeout(r,2000));up=await (await stravaApi('/uploads/'+up.id)).json()}
     if(up.error)throw new Error(up.error);
@@ -1076,7 +1409,7 @@ $('#bStravaAth').onclick=async()=>{try{const a=await (await stravaApi('/athlete'
 $('#bStravaRoutes').onclick=async()=>{const box=$('#stravaRoutes');try{box.textContent='Chargement…';const list=await (await stravaApi('/athlete/routes?per_page=50')).json();
   if(!list.length){box.textContent='Aucun itinéraire enregistré dans Strava.';return}
   box.innerHTML='<table>'+list.map(r=>`<tr><td>${esc(r.name)}</td><td>${fr(r.distance/1000)} km</td><td>${Math.round(r.elevation_gain||0)} m D+</td><td><button class="sm" data-rid="${r.id_str||r.id}">Charger</button></td></tr>`).join('')+'</table>';
-  box.querySelectorAll('[data-rid]').forEach(b=>b.onclick=async()=>{try{const g=await (await stravaApi('/routes/'+b.dataset.rid+'/export_gpx')).text();const x=parseGPX(g);const r=buildRoute(x.pts,x.name);if(!r.hasEle){if(!G&&!(await initMaps()))throw new Error('Clé Google nécessaire pour les altitudes');await fillElevation(r)}await setRoute(r);toast('Itinéraire Strava chargé ✅')}catch(e){toast(e.message,8000)}});
+  box.querySelectorAll('[data-rid]').forEach(b=>b.onclick=async()=>{try{const g=await (await stravaApi('/routes/'+b.dataset.rid+'/export_gpx')).text();const x=parseGPX(g);const r=buildRoute(x.pts,x.name);if(!r.hasEle){await initMaps();await fillElevation(r)}await setRoute(r);toast('Itinéraire Strava chargé ✅')}catch(e){toast(e.message,8000)}});
  }catch(e){box.textContent=e.message}};
 
 /* ============ Compte en ligne (Supabase) ============ */
@@ -1085,7 +1418,7 @@ const shareUrl=id=>location.origin+location.pathname+'?defi='+encodeURIComponent
 async function copyLink(id){const u=shareUrl(id);try{await navigator.clipboard.writeText(u);toast('Lien copié : envoyez-le à qui vous voulez 🔗',6000)}catch(e){prompt('Copiez ce lien :',u)}}
 async function initCloud(){
   if(!CFG.supabaseUrl||!CFG.supabaseAnonKey){renderCloud();return}
-  try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey)}
+  try{await loadScript('vendor/supabase.js');sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey)}
   catch(e){console.warn(e);renderCloud();return}
   document.body.classList.add('cloud');
   const{data}=await sb.auth.getSession();cloudUser=data.session?.user||null;
@@ -1157,7 +1490,6 @@ async function openChallengeLink(id){
   const{data:x,error}=await sb.from('rides').select('id,ghost,workout,duration_s,finish_s,ridden_at,route_id,profiles(name),routes(name,data)').eq('id',id).maybeSingle();
   if(error||!x||!x.routes)return toast('Défi introuvable (supprimé ou privé)',7000);
   await loadChallenge({route:Object.assign({},x.routes.data,{name:x.routes.name}),routeId:x.route_id,ghost:x.ghost,workout:x.workout,by:x.profiles?.name||'Cycliste'},x.profiles?.name||'Cycliste');
-  if(!googleKey())toast('Défi chargé. Il faut une clé Google pour voir les rues (menu → Réglages).',8000);
 }
 async function renderLeaderboard(){
   const v=$('#lbView');if(!sb)return;
@@ -1192,11 +1524,11 @@ $('#bLb').onclick=renderLeaderboard;$('#bComm').onclick=renderCommunity;
 function openMenu(tab){$('#menu').classList.remove('hide');if(tab)selTab(tab)}
 function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync')renderStrava()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>selTab(b.dataset.t));
-function updateFoot(){const a=['👤 '+S.name];a.push(BT.connected?'✅ Home trainer':demo?'🎮 Démo':'❌ Home trainer');a.push(G?'✅ Google':'❌ Google');a.push(route?'✅ '+fr(route.total/1000)+' km':'❌ Parcours');a.push(workout?'💪 '+workout.name:'Sans séance');if(ghost)a.push('👻 '+ghost.name);$('#footInfo').textContent=a.join(' · ')}
+function updateFoot(){const a=['👤 '+S.name];a.push(BT.connected?'✅ Home trainer':demo?'🎮 Démo':'❌ Home trainer');a.push(G?'🗺️ Google Street View':LF?'📷 Photos libres + OSM':'⏳ Carte');a.push(route?'✅ '+fr(route.total/1000)+' km':'❌ Parcours');a.push(workout?'💪 '+workout.name:'Sans séance');if(ghost)a.push('👻 '+ghost.name);$('#footInfo').textContent=a.join(' · ')}
 function bindSettings(){
   const prof={sFtp:'ftp',sWeight:'weight',sBike:'bike',sDiff:'difficulty'};
   for(const id in prof){const el=$('#'+id);el.value=S[prof[id]];el.onchange=()=>{S[prof[id]]=+el.value;saveProfile();updateDiff();renderWorkoutList()}}
-  $('#sKey').value=GS.apiKey;$('#sKey').placeholder=CFG.googleMapsKey?'Clé du site utilisée (facultatif : votre propre clé)':'AIza...';$('#sStep').value=GS.svStep;$('#sStep').onchange=()=>{GS.svStep=+$('#sStep').value;saveGlobal()};
+  $('#sKey').value=GS.apiKey;$('#sKey').placeholder=CFG.googleMapsKey?'Clé du site utilisée (facultatif : votre propre clé)':'AIza... (facultatif)';$('#sPxQ').value=GS.pxQ;$('#sMly').value=GS.mlyToken;$('#sMly').placeholder=CFG.mapillaryToken?'Jeton du site utilisé':'MLY|…';$('#sStep').value=GS.svStep;$('#sStep').onchange=()=>{GS.svStep=+$('#sStep').value;saveGlobal()};
   $('#rStart').value=S.start||'';$('#rProf').value=S.rProf||'vallonne';
   $('#rStart').onchange=()=>{S.start=$('#rStart').value;S.startLL=null;saveProfile()};
   $('#rProf').onchange=()=>{S.rProf=$('#rProf').value;saveProfile();updateRouteForm()};
@@ -1222,10 +1554,12 @@ $('#demoP').oninput=()=>$('#demoPV').textContent=$('#demoP').value+' W';
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(!$('#menu').classList.contains('hide'))return;
   if(e.code==='Space'){e.preventDefault();startPause()}
   if(demo&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const s=$('#demoP');s.value=clamp(+s.value+(e.key==='ArrowUp'?10:-10),0,500);s.oninput()}});
-$('#bKey').onclick=async()=>{GS.apiKey=$('#sKey').value.trim();saveGlobal();if(G){toast('Google Maps déjà chargé. Rechargez la page pour changer de clé.');return}if(await initMaps()){toast('Google Maps chargé ✅');updateFoot()}};
+$('#bKey').onclick=()=>{const k=$('#sKey').value.trim();if(k===GS.apiKey){toast('Clé inchangée');return}GS.apiKey=k;saveGlobal();toast(k?'Clé enregistrée : rechargez la page pour passer sur Google Street View.':'Clé effacée : rechargez la page pour revenir au mode gratuit.',8000)};
+$('#sPxQ').onchange=()=>{GS.pxQ=$('#sPxQ').value;saveGlobal();PV.cells.clear();PV.reset();if(route)PV.update(true)};
+$('#sMly').onchange=()=>{GS.mlyToken=$('#sMly').value.trim();saveGlobal();PV.cells.clear();if(route)PV.update(true)};
 $('#gpxFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{const g=parseGPX(await f.text());const r=buildRoute(g.pts,g.name||f.name);
-    if(!r.hasEle){if(!G&&!(await initMaps()))throw new Error('Ce GPX n\'a pas d\'altitudes : une clé Google est nécessaire pour les obtenir');toast('Récupération des altitudes…');await fillElevation(r)}
+    if(!r.hasEle){await initMaps();toast('Récupération des altitudes…');await fillElevation(r)}
     await setRoute(r);toast('GPX chargé ✅')}catch(err){toast(err.message,8000)}};
 $('#chFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const c=JSON.parse(await f.text());if(c.type!=='streetride-challenge')throw new Error('Ce fichier n\'est pas un défi StreetRide');await loadChallenge(c)}catch(err){toast(err.message,8000)}e.target.value=''};
 $('#bGeo').onclick=()=>{navigator.geolocation.getCurrentPosition(p=>{S.startLL={lat:p.coords.latitude,lon:p.coords.longitude};S.start=`${S.startLL.lat.toFixed(5)}, ${S.startLL.lon.toFixed(5)}`;$('#rStart').value=S.start;saveProfile();toast('Position enregistrée comme départ')},e=>toast('Géolocalisation refusée : '+e.message))};
@@ -1233,7 +1567,7 @@ const placeLabel=q=>/^\s*-?\d/.test(q)?'ma position':q.split(',')[0].trim();
 async function resolvePlace(q){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{lat:+m[1],lon:+m[2]}:await geocode(q)}
 // opts : {mode:'loop'|'ab', km, prof, asc}
 async function genFromUI(opts){
-  if(!G&&!(await initMaps()))throw new Error('Entrez d\'abord votre clé Google (Réglages)');
+  if(!(await initMaps()))throw new Error('Carte indisponible : vérifiez votre connexion internet');
   const q=$('#rStart').value.trim();if(!q)throw new Error('Indiquez un point de départ (onglet Parcours)');
   let start=S.startLL;if(!start){start=await resolvePlace(q);S.startLL=start;saveProfile()}
   const tg={km:opts.km||null,asc:opts.prof==='precis'?Math.max(0,+opts.asc||0):null,band:opts.prof==='precis'?null:(PROF[opts.prof]||PROF.vallonne)};
@@ -1263,7 +1597,7 @@ function updateRouteForm(){
   $('#rKm').placeholder=ab?'au plus court':'';
   $('#rAscBox').style.display=$('#rProf').value==='precis'?'block':'none';
   $('#rHint').textContent=ab
-    ?'Sans distance : l\'itinéraire le plus direct, ses variantes Google et 2 variantes au hasard. Avec une distance plus longue que le trajet direct, l\'app ajoute un détour au hasard pour l\'atteindre. Le dénivelé sert à classer les propositions.'
+    ?'Sans distance : l\'itinéraire le plus direct, ses variantes et 2 variantes au hasard. Avec une distance plus longue que le trajet direct, l\'app ajoute un détour au hasard pour l\'atteindre. Le dénivelé sert à classer les propositions.'
     :'L\'app sonde le relief autour du départ, oriente la boucle vers des zones plus ou moins vallonnées selon votre demande, teste 4 boucles et vous propose les meilleures selon la distance et le D+.';
 }
 document.querySelectorAll('input[name=rMode]').forEach(r=>r.onchange=()=>{const ab=r.value==='ab'&&r.checked;
@@ -1286,7 +1620,7 @@ window.addEventListener('resize',()=>{drawProfileBg();drawProfile()});
 window.addEventListener('beforeunload',e=>{if(ride.running||(ride.rec.length&&$('#summary').classList.contains('hide'))){e.preventDefault();e.returnValue=''}});
 
 bindSettings();updateDiff();renderProfiles();renderWorkoutList();renderPlan();renderHistory();renderStrava();updateFoot();
-if(googleKey())initMaps().then(ok=>{if(ok)updateFoot()});
+initMaps();
 initCloud().finally(()=>stravaHandleRedirect());
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 window.__SR={buildRoute,parseGPX,gradeAt:d=>gradeAt(d),setRoute,ride,buildWorkout,toTCX,toFIT,flatSpeed,makePlan,parseIBD,parseCPS,BT,routeToGPX,get route(){return route},get climbs(){return climbs},loadChallenge,challengeOf,get S(){return S},switchProfile,get lastSummary(){return lastSummary},get ghost(){return ghost},uploadRide,openChallengeLink,get sb(){return sb},get cloudUser(){return cloudUser},routeIdOf,renderLeaderboard};
