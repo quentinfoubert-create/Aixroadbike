@@ -52,7 +52,9 @@ Par défaut, l'app n'utilise que des services gratuits, sans inscription :
 
 **Facultatif :**
 - **Mapillary**, pour ajouter des photos. Créez une application sur [mapillary.com/dashboard/developers](https://www.mapillary.com/dashboard/developers) et copiez le *Client Token* (`MLY|…`). Collez-le dans `config.js` (`mapillaryToken`) ou dans les Réglages de l'app.
-- **Google Street View**, pour plus d'images. Cette option est payante au-delà d'un quota mensuel et demande une carte bancaire chez Google. Chaque utilisateur peut coller sa propre clé dans Réglages, rubrique « Option avancée ». Si vous mettez une clé dans `config.js`, restreignez-la à votre domaine et fixez un budget.
+- **Google Street View**, pour plus d'images. La clé ne sert qu'aux images et à la carte : itinéraires et altitudes restent gratuits. Une seule API est nécessaire, **Maps JavaScript API**. Google demande une carte bancaire et facture au-delà d'un quota mensuel gratuit.
+  - Chaque utilisateur peut coller sa propre clé dans Réglages, rubrique « Option avancée ».
+  - Si vous mettez une clé dans `config.js`, restreignez-la à votre domaine et fixez un budget.
 
 ### 3. Serveur Supabase (comptes, défis, classements)
 

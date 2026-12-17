@@ -455,7 +455,7 @@ const expandRoute=(c,id)=>{const r=buildRoute(c.p.map(a=>({lat:a[0],lon:a[1],ele
 /* ============ Cartes, itinéraires, altitudes ============
    Mode gratuit (par défaut, sans clé) : carte OpenStreetMap, itinéraires BRouter (repli OSRM),
    altitudes BRouter / Open-Meteo, lieux Nominatim (repli Base Adresse Nationale), photos Panoramax (+ Mapillary si jeton).
-   Mode Google (facultatif) : seulement si une clé Google est fournie. */
+   Mode Google (facultatif, clé personnelle) : seulement les images Street View et la carte Google ; itinéraires et altitudes restent gratuits. */
 let G=null,pano=null,svService=null,LF=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null,mapsP=null;
 async function getJSON(url,ms=25000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
@@ -467,7 +467,7 @@ function loadMaps(key){
   return new Promise((res,rej)=>{
     if(window.google&&google.maps){res();return}
     window.__mapsReady=()=>res();
-    window.gm_authFailure=()=>toast('Clé Google refusée : vérifiez la clé, ou effacez-la dans Réglages pour revenir au mode gratuit.',9000);
+    window.gm_authFailure=()=>toast('Clé Google refusée : vérifiez que « Maps JavaScript API » est activée, que la facturation est configurée et que la clé autorise ce site. Ou effacez-la dans Réglages pour revenir au mode gratuit.',9000);
     const s=document.createElement('script');
     s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=fr&region=FR&loading=async&callback=__mapsReady`;
     s.onerror=()=>rej(new Error('Impossible de charger Google Maps'));
@@ -566,25 +566,14 @@ async function freeElev(pts){
   return E;
 }
 async function fillElevation(r){
-  const n=r.pts.length;let E;
-  if(G){
-    const es=new G.ElevationService();
-    const stride=Math.max(1,Math.ceil(n/250));
-    const path=[];for(let i=0;i<n;i+=stride)path.push({lat:r.pts[i].lat,lng:r.pts[i].lon});
-    const last=r.pts[n-1];path.push({lat:last.lat,lng:last.lon});
-    const {results}=await es.getElevationAlongPath({path,samples:clamp(Math.ceil(r.total/40),2,512)});
-    E=results.map(x=>x.elevation);
-  }else{
-    const m=clamp(Math.ceil(r.total/50),2,400),S=[];
-    for(let k=0;k<m;k++)S.push(r.pts[Math.round(k*(n-1)/(m-1))]);
-    E=await freeElev(S);
-  }
+  const n=r.pts.length,m=clamp(Math.ceil(r.total/50),2,400),S=[];
+  for(let k=0;k<m;k++)S.push(r.pts[Math.round(k*(n-1)/(m-1))]);
+  const E=await freeElev(S);
   for(const p of r.pts){const f=p.d/r.total*(E.length-1);const i=Math.min(Math.floor(f),E.length-2);const t=f-i;p.ele=E[i]+(E[i+1]-E[i])*t}
   finalizeEle(r);
 }
 // --- Lieux ---
 async function geocode(q){
-  if(G){const gc=new G.Geocoder();const {results}=await gc.geocode({address:q,region:'fr'});if(!results.length)throw new Error('Adresse introuvable : '+q);const l=results[0].geometry.location;return{lat:l.lat(),lon:l.lng()}}
   try{const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&q='+encodeURIComponent(q),12000);if(j.length)return{lat:+j[0].lat,lon:+j[0].lon}}catch(e){console.warn('Nominatim',e)}
   try{const j=await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q),12000);if(j.features&&j.features.length){const c=j.features[0].geometry.coordinates;return{lat:c[1],lon:c[0]}}}catch(e){console.warn('BAN',e)}
   throw new Error('Lieu introuvable : '+q+' (essayez « ville, pays » ou des coordonnées « 45.57, 5.92 »)');
@@ -610,16 +599,7 @@ async function freeRoute(pts){
   for(let k=0;k<2;k++){try{return await brouter(P,0)}catch(e){console.warn('BRouter',e.message);if(k===0)await sleep(1200)}}
   return (await osrm(P,false))[0];
 }
-async function directionsLoop(start,wps){
-  if(!G)return freeRoute([start,...wps,start]);
-  const ds=new G.DirectionsService();
-  const req=mode=>({origin:{lat:start.lat,lng:start.lon},destination:{lat:start.lat,lng:start.lon},waypoints:wps.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true});
-  let res;
-  try{res=await ds.route(req(G.TravelMode.BICYCLING))}catch(e){res=await ds.route(req(G.TravelMode.DRIVING))}
-  const path=[];
-  for(const leg of res.routes[0].legs)for(const st of leg.steps)for(const ll of st.path)path.push({lat:ll.lat(),lon:ll.lng(),ele:null});
-  return path;
-}
+async function directionsLoop(start,wps){return freeRoute([start,...wps,start])}
 const PROF={plat:[0,6],vallonne:[6,14],montagne:[14,35]};
 // Objectif : {km|null, asc|null (D+ précis), band|null (m/km)}
 function scoreRoute(rt,tg){
@@ -634,9 +614,7 @@ async function makeCandidate(path,tg){const rt=buildRoute(path,'');if(!rt.hasEle
 async function reliefProbe(start,r){
   const locs=[start];
   for(let k=0;k<8;k++)for(const f of [0.5,1,1.6])locs.push(destPt(start,k*45,r*f));
-  let el;
-  if(G){const es=new G.ElevationService();const {results}=await es.getElevationForLocations({locations:locs.map(p=>({lat:p.lat,lng:p.lon}))});el=results.map(x=>x.elevation)}
-  else el=await freeElev(locs);
+  const el=await freeElev(locs);
   const sc=[];
   for(let k=0;k<8;k++){const e=[el[0],...[0,1,2].map(j=>el[1+k*3+j])];let v=0;for(let j=1;j<e.length;j++)v+=Math.abs(e[j]-e[j-1]);sc.push(v)}
   return sc;
@@ -670,17 +648,11 @@ async function generateLoop(start,tg,label){
   return cands;
 }
 async function directionsAB(a,b,vias,alts){
-  if(!G){
-    if(vias.length||!alts)return [await freeRoute([a,...vias,b])];
-    const out=[];
-    for(let k=0;k<3;k++){try{out.push(await brouter([a,b],k))}catch(e){if(!k)console.warn('BRouter',e);break}}
-    if(!out.length)return osrm([a,b],true);
-    return out;
-  }
-  const ds=new G.DirectionsService();
-  const req=mode=>({origin:{lat:a.lat,lng:a.lon},destination:{lat:b.lat,lng:b.lon},waypoints:vias.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true,provideRouteAlternatives:!!alts&&!vias.length});
-  let res;try{res=await ds.route(req(G.TravelMode.BICYCLING))}catch(e){res=await ds.route(req(G.TravelMode.DRIVING))}
-  return res.routes.map(rt=>{const path=[];for(const leg of rt.legs)for(const st of leg.steps)for(const ll of st.path)path.push({lat:ll.lat(),lon:ll.lng(),ele:null});return path});
+  if(vias.length||!alts)return [await freeRoute([a,...vias,b])];
+  const out=[];
+  for(let k=0;k<3;k++){try{out.push(await brouter([a,b],k))}catch(e){if(!k)console.warn('BRouter',e);break}}
+  if(!out.length)return osrm([a,b],true);
+  return out;
 }
 async function generateAB(a,b,tg,la,lb){
   const D=hav(a,b),cands=[];const nm=rt=>`${la} → ${lb} – ${fr(rt.total/1000)} km, ${Math.round(rt.asc)} m D+`;
