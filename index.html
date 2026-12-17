@@ -945,6 +945,9 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
 /* ============ Bluetooth : FTMS (Van Rysel, Elite, Wahoo…) + Cycling Power ============ */
 const BT={dev:null,cp:null,mode:null,q:Promise.resolve(),power:0,cad:0,cadTs:0,ts:0,ftmsPowTs:0,hr:0,hrTs:0,lastGrade:null,lastGradeT:0,lastErg:null,lastErgT:0,connected:false,lastCr:null,warned:false};
 const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','Zumo','TUO','Tuo','JUSTO','Justo','AVANTI','Avanti','NOVO','Novo','QUBO','Qubo','Van Rysel','VANRYSEL','D100','D500','RCR','DOMYOS','KICKR','Tacx','TACX'];
+// UUID Bluetooth au format complet : accepté par tous les navigateurs (Chrome, Edge, Bluefy sur iPad…)
+const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
+const errTxt=e=>!e?'erreur inconnue':typeof e==='string'?e:(e.message||e.name||(()=>{try{return JSON.stringify(e)}catch(_){return String(e)}})()||String(e));
 // Explique précisément pourquoi le Bluetooth n'est pas accessible, selon l'appareil et le navigateur
 function btUnavailableMsg(){
   const ua=navigator.userAgent,iOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -958,33 +961,35 @@ function btUnavailableMsg(){
 }
 async function connectTrainer(){
   if(!navigator.bluetooth){toast(btUnavailableMsg(),15000);return}
+  BT.step='choix de l\'appareil';
   try{
-    const dev=await navigator.bluetooth.requestDevice({
-      filters:[{services:[0x1826]},{services:[0x1818]},...TRAINER_PREFIX.map(p=>({namePrefix:p}))],
-      optionalServices:[0x1826,0x1818,0x1816,0x180d,0x180a]});
+    const opt=[U(0x1826),U(0x1818),U(0x1816),U(0x180d),U(0x180a)];
+    let dev;
+    try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[U(0x1826)]},{services:[U(0x1818)]},...TRAINER_PREFIX.map(p=>({namePrefix:p}))],optionalServices:opt})}
+    catch(e){if(e&&e.name==='NotFoundError')throw e;console.warn('filtres refusés, liste complète',e);dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:opt})}
     BT.dev=dev;dev.addEventListener('gattserverdisconnected',()=>{BT.connected=false;BT.cp=null;$('#dTr').classList.remove('on');toast('Home trainer déconnecté. Reconnexion…');setTimeout(reconnectTrainer,2000)});
     await setupTrainer(dev);
     toast(`Connecté à ${dev.name||'home trainer'} ${BT.mode==='ftms'?'✅ (résistance pilotée)':'⚠️ (puissance seule, résistance non pilotable)'}`,6000);
-  }catch(e){if(e.name!=='NotFoundError')toast('Connexion impossible : '+e.message,8000)}
+  }catch(e){if(!e||e.name!=='NotFoundError'){console.error(e);toast(`Connexion impossible (étape : ${BT.step}) : ${errTxt(e)}. Pédalez pour réveiller le home trainer, fermez les autres apps (My E-Training, Zwift…) et réessayez.`,15000)}}
 }
 async function reconnectTrainer(){if(!BT.dev||BT.connected)return;try{await setupTrainer(BT.dev);toast('Home trainer reconnecté ✅')}catch(e){setTimeout(reconnectTrainer,4000)}}
 async function setupTrainer(dev){
-  const server=await dev.gatt.connect();
-  let svc=null;try{svc=await server.getPrimaryService(0x1826)}catch(e){}
+  BT.step='connexion';const server=await dev.gatt.connect();
+  BT.step='services';let svc=null;try{svc=await server.getPrimaryService(U(0x1826))}catch(e){}
   if(svc){
-    const ibd=await svc.getCharacteristic(0x2AD2);
+    BT.step='données FTMS';const ibd=await svc.getCharacteristic(U(0x2AD2));
     ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
     await ibd.startNotifications();
-    const cp=await svc.getCharacteristic(0x2AD9);
+    BT.step='commande de résistance';const cp=await svc.getCharacteristic(U(0x2AD9));
     cp.addEventListener('characteristicvaluechanged',e=>onCP(e.target.value));
     await cp.startNotifications();
     BT.cp=cp;BT.mode='ftms';BT.connected=true;BT.lastGrade=null;BT.lastErg=null;
     await cpWrite([0x00]);await cpWrite([0x07]);
     // certains modèles (dont des Elite) transmettent la puissance via Cycling Power plutôt que dans Indoor Bike Data
-    try{const cps=await server.getPrimaryService(0x1818);const m=await cps.getCharacteristic(0x2A63);m.addEventListener('characteristicvaluechanged',e=>{if(performance.now()-BT.ftmsPowTs>3000)parseCPS(e.target.value)});await m.startNotifications()}catch(e){}
+    try{const cps=await server.getPrimaryService(U(0x1818));const m=await cps.getCharacteristic(U(0x2A63));m.addEventListener('characteristicvaluechanged',e=>{if(performance.now()-BT.ftmsPowTs>3000)parseCPS(e.target.value)});await m.startNotifications()}catch(e){}
   }else{
-    const cps=await server.getPrimaryService(0x1818);
-    const m=await cps.getCharacteristic(0x2A63);
+    BT.step='puissance (Cycling Power)';const cps=await server.getPrimaryService(U(0x1818));
+    const m=await cps.getCharacteristic(U(0x2A63));
     m.addEventListener('characteristicvaluechanged',e=>parseCPS(e.target.value));
     await m.startNotifications();BT.mode='cps';BT.connected=true;
   }
@@ -1038,13 +1043,13 @@ function sendErg(w){
 async function connectHR(){
   if(!navigator.bluetooth){toast(btUnavailableMsg(),15000);return}
   try{
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x180d]}]});
-    const s=await dev.gatt.connect();const svc=await s.getPrimaryService(0x180d);const ch=await svc.getCharacteristic(0x2A37);
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[U(0x180d)]}]});
+    const s=await dev.gatt.connect();const svc=await s.getPrimaryService(U(0x180d));const ch=await svc.getCharacteristic(U(0x2A37));
     ch.addEventListener('characteristicvaluechanged',e=>{const dv=e.target.value;const f=dv.getUint8(0);BT.hr=(f&1)?dv.getUint16(1,true):dv.getUint8(1);BT.hrTs=performance.now()});
     await ch.startNotifications();$('#dHr').classList.add('on');
     dev.addEventListener('gattserverdisconnected',()=>$('#dHr').classList.remove('on'));
     toast('Ceinture cardio connectée ✅');
-  }catch(e){if(e.name!=='NotFoundError')toast('Cardio : '+e.message)}
+  }catch(e){if(e.name!=='NotFoundError')toast('Cardio : '+errTxt(e),10000)}
 }
 let demo=false;
 function setDemo(on){demo=on;$('#demoBox').style.display=on?'flex':'none';updateFoot()}
