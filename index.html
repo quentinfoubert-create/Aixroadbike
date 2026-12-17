@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StreetRide – Home trainer & Street View</title>
+<meta name="description" content="Roulez sur votre home trainer dans les vraies rues (Google Street View), avec pente simulée, séances, défis et classements.">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script src="config.js"></script>
+<style>
+:root{--bg:#0f1115;--panel:rgba(14,16,20,.80);--fg:#f2f4f7;--mut:#9aa3ae;--acc:#ff7a1a;--ok:#2ecc71;--bad:#e74c3c;--line:#2a2f38;--blue:#3fa9f5}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+button,input,select{font:inherit}
+button{background:#232833;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+button.sm{padding:4px 8px;font-size:13px}
+button.strava{background:#fc4c02;border-color:#fc4c02;color:#fff;font-weight:700}
+input,select{background:#161a21;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+input[type=number]{width:90px}
+label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
+#sv{position:absolute;inset:0}
+#svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
+#svFallback b{color:var(--fg);font-size:22px}
+#noPano{position:absolute;bottom:250px;left:50%;transform:translateX(-50%);background:var(--panel);padding:6px 12px;border-radius:20px;font-size:13px;display:none}
+/* Encarts façon Whoosh */
+.tiles{position:absolute;display:flex;gap:6px}
+#tilesTop{top:10px;left:50%;transform:translateX(-50%)}
+#tilesLeft{top:10px;left:10px;flex-direction:column}
+.tile{background:var(--panel);backdrop-filter:blur(6px);border-radius:12px;padding:6px 12px 7px;min-width:104px;border:1px solid rgba(255,255,255,.06)}
+.tl{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+.tv{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap}
+.tv small{font-size:13px;font-weight:600;color:var(--mut);margin-left:3px}
+.ts{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums;min-height:14px}
+#tilesLeft .tile{min-width:150px}
+#tilesLeft .tile.pow .tv{font-size:46px;color:var(--acc)}
+#tileGrade .tv{font-size:34px}
+#tileGhost{display:none;border-color:var(--blue)}
+/* annonces */
+#banner{position:absolute;top:96px;left:50%;transform:translateX(-50%);background:rgba(255,122,26,.94);color:#111;font-weight:800;font-size:22px;padding:10px 22px;border-radius:14px;display:none;max-width:70vw;text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#climb{position:absolute;left:10px;bottom:152px;width:360px;background:var(--panel);border-radius:12px;padding:10px;display:none}
+#climb .hd{display:flex;justify-content:space-between;font-weight:700}
+#climb .pb{height:8px;background:#333;border-radius:4px;margin:6px 0;overflow:hidden}
+#climb .pb div{height:100%;background:var(--acc)}
+#climb .bd{font-size:13px;color:var(--mut)}
+/* séance */
+#wk{position:absolute;right:10px;top:10px;width:330px;background:var(--panel);border-radius:12px;padding:10px;display:none}
+#wk canvas{width:100%;height:56px;display:block}
+#wkTitle{font-weight:700;margin-bottom:4px;font-size:14px}
+#wkNow{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
+#wkTarget{font-size:30px;font-weight:800}
+#wkDelta{font-size:15px;font-weight:700}
+#minimap{position:absolute;right:10px;bottom:152px;width:250px;height:180px;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#1b1f27}
+#profileWrap{position:absolute;left:10px;right:10px;bottom:56px;height:88px;background:var(--panel);border-radius:12px;overflow:hidden}
+#profile{width:100%;height:100%;display:block}
+#profInfo{position:absolute;left:10px;top:6px;font-size:12px;color:var(--mut);pointer-events:none}
+#bar{position:absolute;left:0;right:0;bottom:0;height:50px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--panel)}
+#bar .sp{flex:1}
+#status{font-size:12px;color:var(--mut)}
+#who{font-size:13px;background:#232833;border-radius:16px;padding:4px 10px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bad);margin-right:4px}
+.dot.on{background:var(--ok)}
+#demoBox{display:none;align-items:center;gap:6px;font-size:13px}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20}
+.modal.hide{display:none}
+.card{background:#151920;border:1px solid var(--line);border-radius:14px;width:min(960px,96vw);max-height:92vh;display:flex;flex-direction:column}
+.tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:none;border-radius:0;background:none;padding:12px 14px;color:var(--mut);white-space:nowrap}
+.tabs button.act{color:var(--fg);border-bottom:2px solid var(--acc)}
+.tabc{padding:16px;overflow:auto;flex:1}
+.tabp{display:none}.tabp.act{display:block}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
+.foot{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.foot .sp{flex:1}
+.hint{color:var(--mut);font-size:13px;line-height:1.45}
+.box{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0}
+.wlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.wcard{border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
+.wcard.sel{border-color:var(--acc);background:#1e1912}
+.wcard canvas{width:100%;height:40px;display:block;margin:6px 0}
+.wcard small{color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td,th{border-bottom:1px solid var(--line);padding:6px;text-align:left}
+#toast{position:absolute;left:50%;bottom:160px;transform:translateX(-50%);background:#222;border:1px solid var(--acc);padding:10px 16px;border-radius:10px;display:none;z-index:30;max-width:90vw}
+#routeInfo{font-size:14px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:10px 0}
+.kv div{background:#1b2029;border-radius:8px;padding:8px}
+.kv b{display:block;font-size:20px}
+.ok{color:var(--ok)}.ko{color:var(--bad)}
+body:not(.cloud) .cloudOnly{display:none!important}
+.lbme{color:var(--acc);font-weight:700}
+@media (max-width:1400px){.tile{min-width:76px;padding:4px 8px}.tv{font-size:20px}#tilesLeft .tile{min-width:110px}#tilesLeft .tile.pow .tv{font-size:30px}#minimap{width:150px;height:120px}#wk{width:230px}#climb{width:260px}}
+</style>
+</head>
+<body>
+<div id="svFallback"><b>StreetRide</b><div>Ouvrez le menu pour régler votre clé Google, connecter le home trainer et choisir un parcours.</div></div>
+<div id="sv" style="display:none"></div>
+<div id="noPano">Pas d'image Street View à cet endroit, on continue…</div>
+
+<div id="tilesTop" class="tiles">
+  <div class="tile"><div class="tl">Temps</div><div class="tv" id="tTime">0:00</div><div class="ts" id="tClock"></div></div>
+  <div class="tile"><div class="tl">Distance</div><div class="tv"><span id="tDist">0.00</span><small>km</small></div><div class="ts" id="tRemain"></div></div>
+  <div class="tile"><div class="tl">Vitesse</div><div class="tv"><span id="tSpd">0.0</span><small>km/h</small></div><div class="ts" id="tMaxSpd"></div></div>
+  <div class="tile"><div class="tl">Vitesse moy.</div><div class="tv"><span id="tAvgSpd">0.0</span><small>km/h</small></div><div class="ts"></div></div>
+  <div class="tile" id="tileGrade"><div class="tl">Pente</div><div class="tv" id="tGrade">0.0%</div><div class="ts" id="tGradeSim"></div></div>
+  <div class="tile"><div class="tl">Dénivelé +</div><div class="tv"><span id="tAsc">0</span><small>m</small></div><div class="ts" id="tAlt"></div></div>
+</div>
+<div id="tilesLeft" class="tiles">
+  <div class="tile pow"><div class="tl">Puissance (3 s)</div><div class="tv"><span id="tPow">0</span><small>W</small></div><div class="ts" id="tWkg">0.0 W/kg</div></div>
+  <div class="tile"><div class="tl">Puissance moy.</div><div class="tv"><span id="tAvgPow">0</span><small>W</small></div><div class="ts" id="tNp">NP –</div></div>
+  <div class="tile"><div class="tl">Cadence</div><div class="tv"><span id="tCad">0</span><small>rpm</small></div><div class="ts" id="tAvgCad">moy. –</div></div>
+  <div class="tile"><div class="tl">Fréquence cardiaque</div><div class="tv"><span id="tHr">–</span><small>bpm</small></div><div class="ts" id="tAvgHr">moy. –</div></div>
+  <div class="tile" id="tileGhost"><div class="tl" id="tGhostName">Fantôme</div><div class="tv" id="tGhost">0 s</div><div class="ts" id="tGhostM"></div></div>
+</div>
+<div id="banner"></div>
+<div id="climb"><div class="hd"><span id="cTitle"></span><span id="cRem"></span></div><div class="pb"><div id="cBar"></div></div><div class="bd" id="cBody"></div></div>
+
+<div id="wk"><div id="wkTitle"></div><canvas id="wkCanvas"></canvas>
+  <div id="wkNow"><div><div id="wkLabel" class="hint"></div><div id="wkTarget">–</div></div><div style="text-align:right"><div id="wkRemain" class="hint"></div><div id="wkDelta"></div></div></div>
+</div>
+
+<div id="minimap"></div>
+<div id="profileWrap"><canvas id="profile"></canvas><div id="profInfo"></div></div>
+
+<div id="bar">
+  <button id="bMenu">☰ Menu</button>
+  <button id="bStart" class="pri">▶ Démarrer</button>
+  <button id="bStop">■ Terminer</button>
+  <span style="margin-left:6px">Difficulté</span>
+  <button class="sm" id="bDiffM">−</button><b id="diffV">50%</b><button class="sm" id="bDiffP">+</button>
+  <label style="display:flex;align-items:center;gap:4px;margin:0 0 0 8px;color:var(--fg)"><input type="checkbox" id="ergChk"> ERG</label>
+  <label style="display:flex;align-items:center;gap:4px;margin:0 0 0 8px;color:var(--fg)"><input type="checkbox" id="voiceChk"> 🔊 Voix</label>
+  <span id="demoBox">Démo : <input type="range" id="demoP" min="0" max="500" value="0" style="width:130px"><b id="demoPV">0 W</b></span>
+  <span class="sp"></span>
+  <span id="who"></span>
+  <span id="status"><span class="dot" id="dTr"></span><span id="trName">Home trainer</span> <span class="dot" id="dHr" style="margin-left:8px"></span>Cardio</span>
+</div>
+
+<!-- MENU -->
+<div id="menu" class="modal">
+ <div class="card">
+  <div class="tabs">
+    <button data-t="tSet" class="act">⚙️ Réglages</button>
+    <button data-t="tRoute">🗺️ Parcours</button>
+    <button data-t="tWk">💪 Séances</button>
+    <button data-t="tPlan">📅 Plan</button>
+    <button data-t="tShare">🤝 Sorties & défis</button>
+    <button data-t="tSync">🔄 Strava & Coros</button>
+  </div>
+  <div class="tabc">
+   <!-- Réglages -->
+   <div class="tabp act" id="tSet">
+    <div class="box" id="cloudBox">
+      <b>☁️ Compte en ligne</b>
+      <div id="cloudState" class="hint"></div>
+      <div id="cloudLogin" class="row" style="display:none">
+        <div><label>E-mail</label><input id="cEmail" type="email" autocomplete="email" style="width:240px"></div>
+        <div><label>Mot de passe</label><input id="cPass" type="password" autocomplete="current-password" style="width:180px"></div>
+        <button id="bCLogin" class="pri">Se connecter</button>
+        <button id="bCSignup">Créer un compte</button>
+        <button id="bCReset" class="sm">Mot de passe oublié</button>
+      </div>
+      <div id="cloudIn" class="row" style="display:none;margin-top:6px">
+        <label style="display:flex;gap:6px;align-items:center;color:var(--fg);margin:0"><input type="checkbox" id="cPublic"> Publier mes sorties dans les classements</label>
+        <button id="bCSync" class="sm">🔄 Synchroniser</button>
+        <button id="bCLogout" class="sm">Se déconnecter</button>
+      </div>
+      <p class="hint" style="margin-bottom:0">Le compte en ligne synchronise vos réglages, votre plan et vos sorties entre appareils, et permet les défis par lien et les classements. Ce qui est partagé : votre pseudo, les statistiques de la sortie (durée, distance, D+, puissance) et la progression temps/distance. Votre FC, votre poids et votre FTP restent privés.</p>
+    </div>
+    <div class="box">
+      <b>Compte local (cet appareil)</b>
+      <div class="row" style="margin-top:6px">
+        <div><label>Cycliste</label><select id="pSel"></select></div>
+        <button id="bPAdd" class="sm">➕ Nouveau compte</button>
+        <button id="bPRen" class="sm">✏️ Renommer</button>
+        <button id="bPDel" class="sm">🗑 Supprimer</button>
+      </div>
+      <p class="hint">Plusieurs personnes peuvent partager cet appareil : chaque compte local a ses réglages, son plan, son historique et sa connexion Strava, et peut être lié à un compte en ligne.</p>
+    </div>
+    <div class="box">
+      <b>Connexions</b>
+      <div class="row" style="margin-top:8px">
+        <button id="bTrainer" class="pri">🔗 Connecter le home trainer</button>
+        <button id="bHr">❤️ Ceinture cardio</button>
+        <button id="bDemo">🎮 Mode démo</button>
+      </div>
+      <p class="hint">Avec Chrome ou Edge sur PC, Mac ou Android. Compatible avec les home trainers <b>Bluetooth FTMS</b> : Decathlon Van Rysel (D100, D500, RCR) et <b>Elite</b> (Suito, Direto, Zumo, Tuo, Justo, Avanti, Novo/Qubo Smart récents), Wahoo, Tacx, JetBlack, Saris…
+      Pour un modèle qui ne transmet que la puissance (Bluetooth « Cycling Power »), l'app affiche les données mais ne peut pas régler la résistance. Fermez les autres apps (Zwift, My E-Training…) avant de connecter.</p>
+    </div>
+    <div class="box">
+      <b>Clé Google Maps</b> <span class="hint" id="keyHint">(commune à tous les comptes)</span>
+      <div class="row"><input id="sKey" style="flex:1;min-width:300px" placeholder="AIza..."><button id="bKey">Charger Google Maps</button></div>
+    </div>
+    <div class="box">
+      <b>Profil du cycliste</b>
+      <div class="row">
+        <div><label>FTP (W)</label><input type="number" id="sFtp"></div>
+        <div><label>Poids cycliste (kg)</label><input type="number" id="sWeight"></div>
+        <div><label>Poids vélo (kg)</label><input type="number" id="sBike"></div>
+        <div><label>Difficulté des pentes (%)</label><input type="number" id="sDiff" min="0" max="100" step="5"></div>
+        <div><label>Image Street View tous les (m)</label><input type="number" id="sStep" min="5" max="50"></div>
+      </div>
+      <p class="hint">Difficulté à 50 % : une pente réelle de 8 % est envoyée au home trainer comme 4 %. La vitesse virtuelle est toujours calculée sur la pente réelle.</p>
+    </div>
+   </div>
+
+   <!-- Parcours -->
+   <div class="tabp" id="tRoute">
+    <div class="box"><b>Parcours actuel</b><div id="routeInfo" class="hint">Aucun parcours chargé.</div>
+      <div id="climbList" class="hint"></div>
+      <div class="row" style="margin-top:6px"><button id="bExpGpx" class="sm">⬇ Exporter ce parcours en GPX</button></div></div>
+    <div class="box">
+      <b>Importer un GPX</b>
+      <div class="row" style="margin-top:8px"><input type="file" id="gpxFile" accept=".gpx,application/gpx+xml"></div>
+    </div>
+    <div class="box">
+      <b>Créer un parcours</b>
+      <div class="row" style="margin-top:8px;gap:20px">
+        <label style="display:flex;gap:6px;align-items:center;color:var(--fg);margin:0"><input type="radio" name="rMode" value="loop" checked> 🔁 Boucle au hasard</label>
+        <label style="display:flex;gap:6px;align-items:center;color:var(--fg);margin:0"><input type="radio" name="rMode" value="ab"> ➡️ D'un point A à un point B</label>
+      </div>
+      <div class="row">
+        <div style="flex:1;min-width:220px"><label>Départ (adresse, ville, lieu-dit…)</label><input id="rStart" style="width:100%" placeholder="ex. Chambéry"></div>
+        <button id="bGeo" class="sm">📍 Ma position</button>
+        <div style="flex:1;min-width:220px" id="rEndBox"><label>Arrivée</label><input id="rEnd" style="width:100%" placeholder="ex. Col du Granier"></div>
+      </div>
+      <div class="row">
+        <div><label id="rKmLbl">Distance (km)</label><input type="number" id="rKm" value="30" min="3" max="250"></div>
+        <div><label>Dénivelé</label><select id="rProf"><option value="plat">Plat (&lt; 6 m/km)</option><option value="vallonne" selected>Vallonné (6-14 m/km)</option><option value="montagne">Montagne (&gt; 14 m/km)</option><option value="precis">Valeur précise…</option></select></div>
+        <div id="rAscBox"><label>D+ souhaité (m)</label><input type="number" id="rAsc" value="600" min="0" step="50"></div>
+        <button id="bGen" class="pri">🎲 Générer</button>
+      </div>
+      <p class="hint" id="rHint"></p>
+      <div id="candList"></div>
+    </div>
+   </div>
+
+   <!-- Séances -->
+   <div class="tabp" id="tWk">
+    <div class="row">
+      <label style="display:flex;gap:6px;align-items:center;color:var(--fg)"><input type="checkbox" id="wAuto" checked> Générer un parcours adapté à la séance</label>
+      <button id="bFree" class="sm">Rouler sans séance</button>
+    </div>
+    <p class="hint">Mode ERG : le home trainer impose la puissance cible et ignore la pente. Sans ERG : il simule la pente, et vous suivez la cible en changeant de vitesse.</p>
+    <div class="wlist" id="wList"></div>
+   </div>
+
+   <!-- Plan -->
+   <div class="tabp" id="tPlan">
+    <div class="row">
+      <div><label>Objectif</label><select id="pGoal"></select></div>
+      <div><label>Séances / semaine</label><input type="number" id="pN" value="3" min="2" max="6"></div>
+      <div><label>Semaines</label><input type="number" id="pW" value="4" min="2" max="12"></div>
+      <button id="bPlan" class="pri">Créer le plan</button>
+    </div>
+    <p class="hint">Progression sur 3 semaines puis 1 semaine allégée, calée sur la FTP du compte en cours.</p>
+    <div id="planView"></div>
+   </div>
+
+   <!-- Sorties & défis -->
+   <div class="tabp" id="tShare">
+    <div class="box">
+      <b>Relever un défi</b>
+      <p class="hint">Un ami vous envoie un lien de défi : ouvrez-le simplement. Ou bien un fichier de défi (.streetride.json) : importez-le. Vous roulez alors sur son parcours contre son « fantôme », avec l'écart en secondes et en mètres en direct. Vous pouvez aussi lancer un défi entre deux comptes sur ce même ordinateur.</p>
+      <div class="row"><input type="file" id="chFile" accept=".json"></div>
+      <div id="ghostInfo" class="hint"></div>
+    </div>
+    <div class="box cloudOnly"><b>🏆 Classement du parcours actuel</b> <button class="sm" id="bLb">Actualiser</button><div id="lbView" class="hint"></div></div>
+    <div class="box cloudOnly"><b>🌍 Parcours de la communauté</b> <button class="sm" id="bComm">Actualiser</button><div id="commView" class="hint"></div></div>
+    <div class="box"><b>Historique du compte</b><div id="histView"></div></div>
+    <div class="box"><b>Défis des autres comptes de cet ordinateur</b><div id="otherView"></div></div>
+   </div>
+
+   <!-- Strava & Coros -->
+   <div class="tabp" id="tSync">
+    <div class="box">
+      <b style="color:#fc4c02">Strava</b>
+      <div id="stravaState" class="hint"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="bStrava" class="strava">Se connecter avec Strava</button>
+        <button id="bStravaOff" class="sm">Déconnecter</button>
+        <button id="bStravaAth" class="sm">Récupérer FTP et poids</button>
+        <button id="bStravaRoutes" class="sm">Mes itinéraires Strava</button>
+      </div>
+      <div id="stravaRoutes" style="margin-top:8px"></div>
+      <details style="margin-top:10px"><summary class="hint">Configuration (une seule fois)</summary>
+        <p class="hint" id="stravaCfgHint">Sur le site hébergé, la connexion Strava est déjà configurée : cliquez simplement sur « Se connecter avec Strava ». Les champs ci-dessous ne servent que si vous utilisez votre propre application Strava (strava.com/settings/api, domaine de retour = celui du site ou <code>localhost</code>).</p>
+        <div class="row"><div><label>Client ID</label><input id="stId"></div><div><label>Client Secret</label><input id="stSecret" type="password" style="width:300px"></div><button id="bStSave" class="sm">Enregistrer</button></div>
+      </details>
+    </div>
+    <div class="box">
+      <b>Coros</b>
+      <p class="hint">Coros ne propose pas d'accès direct pour les applications de particuliers. L'échange passe donc par des fichiers :<br>
+      • <b>Sorties</b> → bouton « FIT » en fin de sortie, puis Coros Training Hub (traininghub.coros.com) → Importer des données.<br>
+      • <b>Parcours</b> → « Exporter ce parcours en GPX », puis appli Coros → Profil → Itinéraires → Importer.<br>
+      • Si votre montre Coros est reliée à Strava, vos sorties dehors arrivent aussi dans Strava.</p>
+      <div class="row"><button id="bCorosGpx" class="sm">⬇ GPX du parcours actuel</button></div>
+    </div>
+   </div>
+  </div>
+  <div class="foot"><span class="hint" id="footInfo"></span><span class="sp"></span><button id="bClose" class="pri">C'est parti →</button></div>
+ </div>
+</div>
+
+<!-- Résumé -->
+<div id="summary" class="modal hide"><div class="card"><div class="tabc"><h2 style="margin-top:0">Sortie terminée 🎉</h2><div class="kv" id="sumKv"></div>
+<div id="sumStrava" class="hint"></div></div>
+<div class="foot"><button id="bSumStrava" class="strava">Envoyer sur Strava</button><button id="bFit" class="pri">⬇ FIT (Coros, Strava, Garmin)</button><button id="bTcx">⬇ TCX</button><button id="bSumLink" class="cloudOnly">🔗 Copier le lien du défi</button><button id="bSumCh">🤝 Fichier défi</button><span class="sp"></span><button id="bSumClose">Fermer</button></div></div></div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ============ Utilitaires ============ */
+const $=s=>document.querySelector(s);
+const dpr=window.devicePixelRatio||1;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function load(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('Stockage plein : supprimez d\'anciennes sorties')}}
+function toast(msg,ms=4000){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>t.style.display='none',ms)}
+function fmtTime(s){s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`}
+function download(name,data,mime){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:mime}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fr=(x,d=1)=>x.toFixed(d).replace('.',',');
+const pct=g=>fr(g*100)+' %';
+const kmTxt=m=>m>=1000?fr(m/1000)+' km':Math.round(m)+' m';
+const fileSafe=s=>String(s).replace(/[^\w\-àâçéèêëîïôûùüÿñæœ ]+/gi,'_').slice(0,60);
+
+/* ============ Configuration du site (config.js) ============ */
+const CFG=Object.assign({appName:'StreetRide',supabaseUrl:'',supabaseAnonKey:'',googleMapsKey:'',stravaClientId:''},window.SR_CONFIG||{});
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Chargement impossible : '+src));document.head.appendChild(s)})}
+// Empreinte stable d'un parcours (pour regrouper les classements)
+function routeIdOf(c){const str=JSON.stringify(c.p);let h1=0x811c9dc5,h2=0x01000193;for(let i=0;i<str.length;i++){const ch=str.charCodeAt(i);h1=Math.imul(h1^ch,16777619);h2=Math.imul(h2^ch,2246822519)^(h1>>>7)}return 'r'+(h1>>>0).toString(16).padStart(8,'0')+(h2>>>0).toString(16).padStart(8,'0')+c.p.length.toString(16)}
+
+let sb=null,cloudUser=null,pushT=null,cloudBusy=false;
+function cloudBound(){return !!(sb&&cloudUser&&S.cloudUid===cloudUser.id)}
+/* ============ Comptes ============ */
+const GS=Object.assign({apiKey:'',svStep:12,stravaId:'',stravaSecret:'',voice:true},load('sr_global',{}));
+const googleKey=()=>GS.apiKey||CFG.googleMapsKey;
+const PDEF={name:'Moi',ftp:200,weight:75,bike:9,difficulty:50,crr:0.004,cda:0.32,start:'',startLL:null,rProf:'vallonne',rMode:'loop',end:'',rAsc:600,cloudUid:null,publish:true,plan:null,history:[],strava:null};
+let accounts=load('sr_accounts',null);
+if(!accounts){ // migration de la v1
+  const old=load('sr_settings',{});if(old.apiKey&&!GS.apiKey)GS.apiKey=old.apiKey;
+  const p=Object.assign({},PDEF,{ftp:old.ftp||200,weight:old.weight||75,bike:old.bike||9,difficulty:old.difficulty??50,start:old.start||'',startLL:old.startLL||null,plan:load('sr_plan',null)});
+  accounts={cur:'p1',ids:['p1']};save('sr_p_p1',p);save('sr_accounts',accounts);save('sr_global',GS);
+}
+let S=Object.assign({},PDEF,load('sr_p_'+accounts.cur,{}));
+function saveGlobal(){save('sr_global',GS)}
+function saveProfile(){save('sr_p_'+accounts.cur,S);if(cloudBound())schedulePush()}
+function profileName(id){return (load('sr_p_'+id,{}).name)||id}
+function switchProfile(id){
+  if(ride.running){toast('Terminez la sortie avant de changer de compte');renderProfiles();return}
+  if(id!==accounts.cur)saveProfile();
+  accounts.cur=id;save('sr_accounts',accounts);S=Object.assign({},PDEF,load('sr_p_'+id,{}));
+  workout=null;selKey=null;ghost=null;$('#wk').style.display='none';
+  bindSettings();updateDiff();renderProfiles();renderWorkoutList();renderPlan();renderHistory();renderStrava();updateFoot();renderGhost();
+  toast(`Compte : ${S.name}`);
+}
+function renderProfiles(){
+  const sel=$('#pSel');sel.innerHTML='';
+  for(const id of accounts.ids){const o=document.createElement('option');o.value=id;o.textContent=id===accounts.cur?S.name:profileName(id);sel.appendChild(o)}
+  sel.value=accounts.cur;$('#who').textContent='👤 '+S.name;
+}
+$('#pSel').onchange=e=>switchProfile(e.target.value);
+$('#bPAdd').onclick=()=>{const n=prompt('Nom du nouveau compte ?');if(!n)return;const id='p'+Date.now().toString(36);saveProfile();save('sr_p_'+id,Object.assign({},PDEF,{name:n.trim(),start:S.start,startLL:S.startLL}));accounts.ids.push(id);save('sr_accounts',accounts);switchProfile(id)};
+$('#bPRen').onclick=()=>{const n=prompt('Nouveau nom ?',S.name);if(!n)return;S.name=n.trim();saveProfile();renderProfiles();updateFoot()};
+$('#bPDel').onclick=()=>{if(accounts.ids.length<2){toast('Il faut garder au moins un compte');return}if(!confirm(`Supprimer le compte « ${S.name} » et tout son historique ?`))return;
+  const id=accounts.cur;localStorage.removeItem('sr_p_'+id);accounts.ids=accounts.ids.filter(x=>x!==id);accounts.cur=accounts.ids[0];save('sr_accounts',accounts);switchProfile(accounts.cur)};
+
+/* ============ Géo ============ */
+const RE=6371000,rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI;
+function hav(a,b){const dLat=rad(b.lat-a.lat),dLon=rad(b.lon-a.lon);const h=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;return 2*RE*Math.asin(Math.min(1,Math.sqrt(h)))}
+function bearing(a,b){const y=Math.sin(rad(b.lon-a.lon))*Math.cos(rad(b.lat));const x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lon-a.lon));return (deg(Math.atan2(y,x))+360)%360}
+function destPt(p,brg,dist){const d=dist/RE,b=rad(brg),la=rad(p.lat),lo=rad(p.lon);const la2=Math.asin(Math.sin(la)*Math.cos(d)+Math.cos(la)*Math.sin(d)*Math.cos(b));const lo2=lo+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(la),Math.cos(d)-Math.sin(la)*Math.sin(la2));return{lat:deg(la2),lon:deg(lo2)}}
+function pathLen(p){let s=0;for(let i=1;i<p.length;i++)s+=hav(p[i-1],p[i]);return s}
+
+/* ============ Parcours ============ */
+const STEP=10;
+let route=null,climbs=[];
+function buildRoute(points,name){
+  const pts=[];let cum=0;
+  for(const p of points){if(!isFinite(p.lat)||!isFinite(p.lon))continue;if(pts.length){const d=hav(pts[pts.length-1],p);if(d<0.5)continue;cum+=d}pts.push({lat:p.lat,lon:p.lon,ele:(p.ele==null||!isFinite(p.ele))?null:p.ele,d:cum})}
+  if(pts.length<2)throw new Error('Parcours trop court ou vide');
+  const res=[];let j=0;
+  for(let d=0;d<cum;d+=STEP){while(j<pts.length-2&&pts[j+1].d<d)j++;const a=pts[j],b=pts[j+1];const t=b.d>a.d?(d-a.d)/(b.d-a.d):0;
+    res.push({lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t,ele:(a.ele==null||b.ele==null)?null:a.ele+(b.ele-a.ele)*t,d})}
+  const L=pts[pts.length-1];res.push({lat:L.lat,lon:L.lon,ele:L.ele,d:cum});
+  const r={name:name||'Parcours',pts:res,total:cum,hasEle:res.every(p=>p.ele!=null)};
+  if(r.hasEle)finalizeEle(r);
+  return r;
+}
+function finalizeEle(r){
+  const e=r.pts.map(p=>p.ele),n=e.length,w=4,out=new Array(n);
+  for(let i=0;i<n;i++){let s=0,c=0;for(let k=Math.max(0,i-w);k<=Math.min(n-1,i+w);k++){s+=e[k];c++}out[i]=s/c}
+  let asc=0,mn=1e9,mx=-1e9;
+  for(let i=0;i<n;i++){r.pts[i].ele=out[i];mn=Math.min(mn,out[i]);mx=Math.max(mx,out[i]);if(i&&out[i]>out[i-1])asc+=out[i]-out[i-1]}
+  r.asc=asc;r.minEle=mn;r.maxEle=mx;r.hasEle=true;r.mpk=asc/(r.total/1000);
+}
+function posAt(d){const P=route.pts;d=clamp(d,0,route.total);let i=Math.min(Math.floor(d/STEP),P.length-2);const a=P[i],b=P[i+1];const t=b.d>a.d?clamp((d-a.d)/(b.d-a.d),0,1):0;return{lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t,ele:a.ele+(b.ele-a.ele)*t}}
+function gradeAt(d){const a=clamp(d-25,0,route.total),b=clamp(d+25,0,route.total);if(b-a<5)return 0;return (posAt(b).ele-posAt(a).ele)/(b-a)}
+function detectClimbs(){
+  if(!route||!route.hasEle)return [];
+  const n=Math.floor(route.total/100),g=[];
+  for(let k=0;k<n;k++)g.push((posAt((k+1)*100).ele-posAt(k*100).ele)/100);
+  const res=[];let s=-1,last=-1;
+  for(let k=0;k<=n;k++){
+    const gk=k<n?g[k]:-1;
+    if(gk>=0.02){if(s<0)s=k;last=k}
+    else if(s>=0&&(gk<-0.01||k-last>2||k===n)){
+      const sd=s*100,ed=Math.min(route.total,(last+1)*100),len=ed-sd,gain=posAt(ed).ele-posAt(sd).ele,avg=gain/len;
+      if(len>=300&&avg>=0.03){let mx=0;for(let j=s;j<=last;j++)mx=Math.max(mx,g[j]);res.push({s:sd,e:ed,len,gain,avg,max:mx,top:posAt(ed).ele})}
+      s=-1;last=-1;
+    }
+  }
+  res.forEach((c,i)=>{c.n=i+1;c.kind=c.gain>=300?'Ascension':c.gain>=100?'Montée':'Côte'});
+  return res;
+}
+function parseGPX(text){
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  if(doc.querySelector('parsererror'))throw new Error('GPX illisible');
+  let nodes=[...doc.getElementsByTagName('trkpt')];
+  if(!nodes.length)nodes=[...doc.getElementsByTagName('rtept')];
+  if(!nodes.length)throw new Error('Aucun point de trace dans ce GPX');
+  const pts=nodes.map(n=>{const e=n.getElementsByTagName('ele')[0];return{lat:+n.getAttribute('lat'),lon:+n.getAttribute('lon'),ele:e?parseFloat(e.textContent):null}});
+  const nm=doc.getElementsByTagName('name')[0];
+  return {pts,name:nm?nm.textContent.trim():'GPX importé'};
+}
+function routeToGPX(r){
+  const pts=r.pts.filter((p,i)=>i%2===0||i===r.pts.length-1);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="StreetRide" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(r.name)}</name><trkseg>\n`+
+   pts.map(p=>`<trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><ele>${p.ele.toFixed(1)}</ele></trkpt>`).join('\n')+`\n</trkseg></trk></gpx>`;
+}
+const compactRoute=r=>({name:r.name,p:r.pts.filter((p,i)=>i%2===0||i===r.pts.length-1).map(p=>[+p.lat.toFixed(5),+p.lon.toFixed(5),+p.ele.toFixed(1)])});
+const expandRoute=(c,id)=>{const r=buildRoute(c.p.map(a=>({lat:a[0],lon:a[1],ele:a[2]})),c.name);r.cloudId=id||routeIdOf(c);return r};
+
+/* ============ Google Maps ============ */
+let G=null,pano=null,svService=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null;
+function loadMaps(key){
+  return new Promise((res,rej)=>{
+    if(window.google&&google.maps){res();return}
+    window.__mapsReady=()=>res();
+    window.gm_authFailure=()=>toast('Clé Google refusée : vérifiez la clé et les API activées (Maps JavaScript, Directions, Elevation, Geocoding).',9000);
+    const s=document.createElement('script');
+    s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=fr&region=FR&loading=async&callback=__mapsReady`;
+    s.onerror=()=>rej(new Error('Impossible de charger Google Maps'));
+    document.head.appendChild(s);
+  });
+}
+async function initMaps(){
+  if(!googleKey())return false;
+  if(G)return true;
+  try{await loadMaps(googleKey())}catch(e){toast(e.message);return false}
+  G=google.maps;svService=new G.StreetViewService();
+  $('#sv').style.display='block';$('#svFallback').style.display='none';
+  pano=new G.StreetViewPanorama($('#sv'),{disableDefaultUI:true,linksControl:false,clickToGo:false,scrollwheel:false,showRoadLabels:false,motionTracking:false,addressControl:false,visible:true,pov:{heading:0,pitch:0}});
+  miniMap=new G.Map($('#minimap'),{zoom:13,center:{lat:45.566,lng:5.92},disableDefaultUI:true,mapTypeId:'terrain',gestureHandling:'cooperative'});
+  if(route)showRouteOnMap();
+  return true;
+}
+function showRouteOnMap(){
+  if(!G||!route)return;
+  if(miniLine)miniLine.setMap(null);
+  miniLine=new G.Polyline({path:route.pts.filter((p,i)=>i%3===0).map(p=>({lat:p.lat,lng:p.lon})),strokeColor:'#ff7a1a',strokeWeight:4,map:miniMap});
+  const b=new G.LatLngBounds();route.pts.forEach((p,i)=>{if(i%10===0)b.extend({lat:p.lat,lng:p.lon})});miniMap.fitBounds(b);
+  if(!miniMarker)miniMarker=new G.Marker({map:miniMap,zIndex:2,icon:{path:G.SymbolPath.CIRCLE,scale:7,fillColor:'#fff',fillOpacity:1,strokeColor:'#ff7a1a',strokeWeight:3}});
+  miniMarker.setPosition({lat:route.pts[0].lat,lng:route.pts[0].lon});
+  if(!ghostMarker)ghostMarker=new G.Marker({map:miniMap,zIndex:1,visible:!!ghost,icon:{path:G.SymbolPath.CIRCLE,scale:6,fillColor:'#3fa9f5',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+  svLastD=-1e9;updateSV(true);
+}
+async function fillElevation(r){
+  if(!G)throw new Error('Google Maps doit être chargé pour obtenir les altitudes');
+  const es=new G.ElevationService();
+  const n=r.pts.length,stride=Math.max(1,Math.ceil(n/250));
+  const path=[];for(let i=0;i<n;i+=stride)path.push({lat:r.pts[i].lat,lng:r.pts[i].lon});
+  const last=r.pts[n-1];path.push({lat:last.lat,lng:last.lon});
+  const {results}=await es.getElevationAlongPath({path,samples:clamp(Math.ceil(r.total/40),2,512)});
+  const E=results.map(x=>x.elevation);
+  for(const p of r.pts){const f=p.d/r.total*(E.length-1);const i=Math.min(Math.floor(f),E.length-2);const t=f-i;p.ele=E[i]+(E[i+1]-E[i])*t}
+  finalizeEle(r);
+}
+async function geocode(q){const gc=new G.Geocoder();const {results}=await gc.geocode({address:q,region:'fr'});if(!results.length)throw new Error('Adresse introuvable');const l=results[0].geometry.location;return{lat:l.lat(),lon:l.lng()}}
+async function directionsLoop(start,wps){
+  const ds=new G.DirectionsService();
+  const req=mode=>({origin:{lat:start.lat,lng:start.lon},destination:{lat:start.lat,lng:start.lon},waypoints:wps.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true});
+  let res;
+  try{res=await ds.route(req(G.TravelMode.BICYCLING))}catch(e){res=await ds.route(req(G.TravelMode.DRIVING))}
+  const path=[];
+  for(const leg of res.routes[0].legs)for(const st of leg.steps)for(const ll of st.path)path.push({lat:ll.lat(),lon:ll.lng(),ele:null});
+  return path;
+}
+const PROF={plat:[0,6],vallonne:[6,14],montagne:[14,35]};
+// Objectif : {km|null, asc|null (D+ précis), band|null (m/km)}
+function scoreRoute(rt,tg){
+  let sc=0;
+  if(tg.km)sc+=Math.abs(rt.total-tg.km*1000)/(tg.km*1000)*1.5;
+  if(tg.asc!=null)sc+=Math.abs(rt.asc-tg.asc)/Math.max(tg.asc,100);
+  else if(tg.band){const[a,b]=tg.band;if(rt.mpk<a)sc+=(a-rt.mpk)/Math.max(a,4);else if(rt.mpk>b)sc+=(rt.mpk-b)/b}
+  return sc;
+}
+async function makeCandidate(path,tg){const rt=buildRoute(path,'');await fillElevation(rt);rt.score=scoreRoute(rt,tg);const prev=route;route=rt;try{rt.nClimbs=detectClimbs().length}finally{route=prev}return rt}
+// Sonde le relief dans 8 directions autour du départ (1 seule requête Elevation)
+async function reliefProbe(start,r){
+  const es=new G.ElevationService();const locs=[start];
+  for(let k=0;k<8;k++)for(const f of [0.5,1,1.6])locs.push(destPt(start,k*45,r*f));
+  const {results}=await es.getElevationForLocations({locations:locs.map(p=>({lat:p.lat,lng:p.lon}))});
+  const e0=results[0].elevation,sc=[];
+  for(let k=0;k<8;k++){const e=[e0,...[0,1,2].map(j=>results[1+k*3+j].elevation)];let v=0;for(let j=1;j<e.length;j++)v+=Math.abs(e[j]-e[j-1]);sc.push(v)}
+  return sc;
+}
+async function generateLoop(start,tg,label){
+  const target=tg.km*1000,r0=target/(2*Math.PI)/1.3;
+  const wantMpk=tg.asc!=null?tg.asc/tg.km:(tg.band[0]+tg.band[1])/2;
+  let bearings;
+  try{
+    toast('Analyse du relief autour du départ…',20000);
+    const sc=await reliefProbe(start,r0);const order=[...sc.keys()].sort((a,b)=>sc[a]-sc[b]);
+    const idx=Math.round(clamp(wantMpk/22,0,1)*7);const jit=()=>(Math.random()-.5)*40;
+    bearings=[order[idx],order[clamp(idx+(Math.random()<.5?1:-1),0,7)],order[clamp(idx+(idx>3?-2:2),0,7)],Math.floor(Math.random()*8)].map(k=>(k*45+jit()+360)%360);
+  }catch(e){console.warn(e);bearings=[0,1,2,3].map(()=>Math.random()*360)}
+  const cands=[];
+  for(let c=0;c<bearings.length;c++){
+    toast(`Recherche de boucles… (${c+1}/${bearings.length})`,20000);
+    const b0=bearings[c];let r=r0,path=null;
+    try{
+      for(let it=0;it<3;it++){
+        const center=destPt(start,b0,r);
+        const wps=[1,2,3].map(k=>destPt(center,(b0+180+k*90)%360,r));
+        path=await directionsLoop(start,wps);
+        const len=pathLen(path);
+        if(Math.abs(len-target)/target<0.1)break;
+        r*=target/len;
+      }
+      const rt=await makeCandidate(path,tg);rt.name=`Boucle${label?' depuis '+label:''} – ${fr(rt.total/1000)} km, ${Math.round(rt.asc)} m D+`;cands.push(rt);
+    }catch(e){console.warn(e)}
+  }
+  return cands;
+}
+async function directionsAB(a,b,vias,alts){
+  const ds=new G.DirectionsService();
+  const req=mode=>({origin:{lat:a.lat,lng:a.lon},destination:{lat:b.lat,lng:b.lon},waypoints:vias.map(w=>({location:{lat:w.lat,lng:w.lon},stopover:false})),travelMode:mode,avoidHighways:true,avoidFerries:true,provideRouteAlternatives:!!alts&&!vias.length});
+  let res;try{res=await ds.route(req(G.TravelMode.BICYCLING))}catch(e){res=await ds.route(req(G.TravelMode.DRIVING))}
+  return res.routes.map(rt=>{const path=[];for(const leg of rt.legs)for(const st of leg.steps)for(const ll of st.path)path.push({lat:ll.lat(),lon:ll.lng(),ele:null});return path});
+}
+async function generateAB(a,b,tg,la,lb){
+  const D=hav(a,b),cands=[];const nm=rt=>`${la} → ${lb} – ${fr(rt.total/1000)} km, ${Math.round(rt.asc)} m D+`;
+  toast('Recherche des itinéraires…',20000);
+  for(const p of (await directionsAB(a,b,[],true)).slice(0,3)){try{const rt=await makeCandidate(p,tg);rt.name=nm(rt);cands.push(rt)}catch(e){console.warn(e)}}
+  if(!cands.length)throw new Error('Aucun itinéraire entre ces deux points');
+  const shortest=Math.min(...cands.map(c=>c.total)),target=tg.km?tg.km*1000:null;
+  const detour=target&&target>shortest*1.1;
+  if(target&&target<shortest*0.9)toast(`L'itinéraire le plus court fait déjà ${fr(shortest/1000)} km`,6000);
+  const brg=bearing(a,b),n=detour?4:2;
+  for(let i=0;i<n;i++){
+    toast(`Recherche de variantes au hasard… (${i+1}/${n})`,20000);
+    const side=i%2?90:-90,t=0.3+Math.random()*0.4;
+    let h=detour?Math.max(500,Math.sqrt(Math.max(0,(target/2/1.25)**2-(D/2)**2))):D*(0.15+Math.random()*0.2),path=null;
+    try{
+      for(let it=0;it<(detour?3:1);it++){
+        const via=destPt(destPt(a,brg,D*t),(brg+side+(Math.random()-.5)*30+360)%360,h);
+        path=(await directionsAB(a,b,[via],false))[0];
+        const len=pathLen(path);if(!detour||Math.abs(len-target)/target<0.1)break;
+        h=Math.max(300,h*Math.pow(target/len,1.5));
+      }
+      const rt=await makeCandidate(path,tg);rt.name=nm(rt);cands.push(rt);
+    }catch(e){console.warn(e)}
+  }
+  return cands;
+}
+let cands=[];
+function renderCands(){
+  const box=$('#candList');if(!cands.length){box.innerHTML='';return}
+  box.innerHTML='<p class="hint" style="margin-bottom:4px">Parcours trouvés (⭐ = le plus proche de votre demande) :</p><table><tr><th></th><th>Parcours</th><th>Distance</th><th>D+</th><th>m/km</th><th>Montées</th><th></th></tr>'+
+    cands.map((c,i)=>{const sel=route===c;const nC=c.nClimbs??0;return `<tr${sel?' style="color:var(--acc)"':''}><td>${i===0?'⭐':''}</td><td>${esc(c.name.split(' – ')[0])}</td><td>${fr(c.total/1000)} km</td><td>${Math.round(c.asc)} m</td><td>${fr(c.mpk)}</td><td>${nC}</td><td><button class="sm" data-cand="${i}">${sel?'✓ Choisi':'Choisir'}</button></td></tr>`}).join('')+'</table>';
+  box.querySelectorAll('[data-cand]').forEach(b=>b.onclick=async()=>{await setRoute(cands[+b.dataset.cand]);renderCands();toast('Parcours choisi : '+route.name,5000)});
+}
+async function setRoute(r,keepGhost){
+  route=r;climbs=detectClimbs();r.nClimbs=climbs.length;if(!r.cloudId&&r.hasEle){r.compact=compactRoute(r);r.cloudId=routeIdOf(r.compact)}if(!keepGhost){ghost=null;renderGhost()}
+  resetRide();drawProfileBg();drawProfile();updateRouteInfo();
+  if(G)showRouteOnMap();
+  if(sb)renderLeaderboard();
+}
+function updateRouteInfo(){
+  if(!route){$('#routeInfo').textContent='Aucun parcours chargé.';$('#climbList').innerHTML='';return}
+  $('#routeInfo').innerHTML=`<b style="color:var(--fg)">${esc(route.name)}</b><br>${fr(route.total/1000)} km · ${Math.round(route.asc)} m D+ · ${fr(route.mpk)} m/km · altitude ${Math.round(route.minEle)} à ${Math.round(route.maxEle)} m`;
+  $('#climbList').innerHTML=climbs.length?'Montées : '+climbs.map(c=>`<br>• km ${fr(c.s/1000)} : ${c.kind.toLowerCase()} de ${kmTxt(c.len)} à ${pct(c.avg)} (max ${pct(c.max)}, +${Math.round(c.gain)} m)`).join(''):'Aucune montée notable.';
+  updateFoot();
+}
+
+/* ============ Street View ============ */
+let svPending=false,svLastD=-1e9,svPanoId=null,svMiss=0;
+function updateSV(force){
+  if(!G||!pano||!route||svPending)return;
+  if(!force&&Math.abs(ride.dist-svLastD)<GS.svStep)return;
+  svPending=true;const d=ride.dist;const p=posAt(d);
+  svService.getPanorama({location:{lat:p.lat,lng:p.lon},radius:30,preference:G.StreetViewPreference.NEAREST,sources:[G.StreetViewSource.OUTDOOR]})
+   .then(({data})=>{
+     const loc=data.location.latLng;const from={lat:loc.lat(),lon:loc.lng()};
+     const ahead=posAt(Math.min(d+25,route.total));
+     let head=bearing(from,ahead);if(hav(from,ahead)<3)head=bearing(p,posAt(Math.min(d+40,route.total)));
+     if(data.location.pano!==svPanoId){svPanoId=data.location.pano;pano.setPano(svPanoId)}
+     pano.setPov({heading:head,pitch:clamp(gradeAt(d)*100*0.5,-6,8)});
+     svMiss=0;$('#noPano').style.display='none';
+   })
+   .catch(()=>{svMiss++;if(svMiss>2)$('#noPano').style.display='block'})
+   .finally(()=>{svPending=false;svLastD=d});
+}
+
+/* ============ Bluetooth : FTMS (Van Rysel, Elite, Wahoo…) + Cycling Power ============ */
+const BT={dev:null,cp:null,mode:null,q:Promise.resolve(),power:0,cad:0,cadTs:0,ts:0,ftmsPowTs:0,hr:0,hrTs:0,lastGrade:null,lastGradeT:0,lastErg:null,lastErgT:0,connected:false,lastCr:null,warned:false};
+const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','Zumo','TUO','Tuo','JUSTO','Justo','AVANTI','Avanti','NOVO','Novo','QUBO','Qubo','Van Rysel','VANRYSEL','D100','D500','RCR','DOMYOS','KICKR','Tacx','TACX'];
+async function connectTrainer(){
+  if(!navigator.bluetooth){toast('Web Bluetooth indisponible : utilisez Chrome ou Edge sur PC, Mac ou Android.',8000);return}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({
+      filters:[{services:[0x1826]},{services:[0x1818]},...TRAINER_PREFIX.map(p=>({namePrefix:p}))],
+      optionalServices:[0x1826,0x1818,0x1816,0x180d,0x180a]});
+    BT.dev=dev;dev.addEventListener('gattserverdisconnected',()=>{BT.connected=false;BT.cp=null;$('#dTr').classList.remove('on');toast('Home trainer déconnecté. Reconnexion…');setTimeout(reconnectTrainer,2000)});
+    await setupTrainer(dev);
+    toast(`Connecté à ${dev.name||'home trainer'} ${BT.mode==='ftms'?'✅ (résistance pilotée)':'⚠️ (puissance seule, résistance non pilotable)'}`,6000);
+  }catch(e){if(e.name!=='NotFoundError')toast('Connexion impossible : '+e.message,8000)}
+}
+async function reconnectTrainer(){if(!BT.dev||BT.connected)return;try{await setupTrainer(BT.dev);toast('Home trainer reconnecté ✅')}catch(e){setTimeout(reconnectTrainer,4000)}}
+async function setupTrainer(dev){
+  const server=await dev.gatt.connect();
+  let svc=null;try{svc=await server.getPrimaryService(0x1826)}catch(e){}
+  if(svc){
+    const ibd=await svc.getCharacteristic(0x2AD2);
+    ibd.addEventListener('characteristicvaluechanged',e=>parseIBD(e.target.value));
+    await ibd.startNotifications();
+    const cp=await svc.getCharacteristic(0x2AD9);
+    cp.addEventListener('characteristicvaluechanged',e=>onCP(e.target.value));
+    await cp.startNotifications();
+    BT.cp=cp;BT.mode='ftms';BT.connected=true;BT.lastGrade=null;BT.lastErg=null;
+    await cpWrite([0x00]);await cpWrite([0x07]);
+    // certains modèles (dont des Elite) transmettent la puissance via Cycling Power plutôt que dans Indoor Bike Data
+    try{const cps=await server.getPrimaryService(0x1818);const m=await cps.getCharacteristic(0x2A63);m.addEventListener('characteristicvaluechanged',e=>{if(performance.now()-BT.ftmsPowTs>3000)parseCPS(e.target.value)});await m.startNotifications()}catch(e){}
+  }else{
+    const cps=await server.getPrimaryService(0x1818);
+    const m=await cps.getCharacteristic(0x2A63);
+    m.addEventListener('characteristicvaluechanged',e=>parseCPS(e.target.value));
+    await m.startNotifications();BT.mode='cps';BT.connected=true;
+  }
+  $('#dTr').classList.add('on');$('#trName').textContent=(dev.name||'Home trainer')+(BT.mode==='cps'?' (puissance seule)':'');setDemo(false);updateFoot();
+}
+function cpWrite(bytes){
+  BT.q=BT.q.then(()=>{if(!BT.cp)return;const v=new Uint8Array(bytes);return BT.cp.writeValueWithResponse?BT.cp.writeValueWithResponse(v):BT.cp.writeValue(v)}).catch(e=>console.warn('FTMS',e));
+  return BT.q;
+}
+function onCP(dv){
+  if(dv.getUint8(0)!==0x80)return;const op=dv.getUint8(1),r=dv.getUint8(2);
+  if(r===5)cpWrite([0x00]);
+  else if(r!==1)console.warn('FTMS opcode',op,'résultat',r);
+}
+function parseIBD(dv){
+  let o=0;const f=dv.getUint16(o,true);o+=2;
+  if(!(f&1))o+=2;
+  if(f&2)o+=2;
+  if(f&4){BT.cad=dv.getUint16(o,true)/2;BT.cadTs=performance.now();o+=2}
+  if(f&8)o+=2;
+  if(f&16)o+=3;
+  if(f&32)o+=2;
+  if(f&64){BT.power=dv.getInt16(o,true);o+=2;BT.ts=BT.ftmsPowTs=performance.now()}
+  if(f&128)o+=2;
+  if(f&256)o+=5;
+  if((f&512)&&o<dv.byteLength){const h=dv.getUint8(o);o+=1;if(h>0&&performance.now()-BT.hrTs>3000){BT.hr=h;BT.hrTs=performance.now()-2000}}
+}
+function parseCPS(dv){
+  const now=performance.now();const f=dv.getUint16(0,true);BT.power=dv.getInt16(2,true);BT.ts=now;let o=4;
+  if(f&1)o+=1;if(f&4)o+=2;if(f&16)o+=6;
+  if((f&32)&&o+4<=dv.byteLength){const revs=dv.getUint16(o,true),t=dv.getUint16(o+2,true);
+    if(BT.lastCr){const dr=(revs-BT.lastCr.revs+65536)%65536,dt=((t-BT.lastCr.t+65536)%65536)/1024;if(dr>0&&dt>0){BT.cad=dr/dt*60;BT.cadTs=now}else if(now-BT.cadTs>2500)BT.cad=0}
+    BT.lastCr={revs,t}}
+}
+function warnNoControl(){if(!BT.warned){BT.warned=true;toast('Ce home trainer ne transmet que la puissance : la résistance ne suit pas la pente.',7000)}}
+function sendGrade(gPct){
+  if(!BT.connected)return;if(BT.mode!=='ftms')return warnNoControl();const now=performance.now();
+  if(BT.lastGrade!==null&&Math.abs(gPct-BT.lastGrade)<0.2&&now-BT.lastGradeT<5000)return;
+  if(now-BT.lastGradeT<900)return;
+  BT.lastGrade=gPct;BT.lastGradeT=now;BT.lastErg=null;
+  const v=Math.round(clamp(gPct,-15,20)*100);const crr=Math.round(S.crr*10000);const cw=Math.round(0.5*1.2*S.cda*100);
+  cpWrite([0x11,0,0,v&0xff,(v>>8)&0xff,crr&0xff,cw&0xff]);
+}
+function sendErg(w){
+  if(!BT.connected)return;if(BT.mode!=='ftms')return warnNoControl();const now=performance.now();w=Math.round(clamp(w,0,1500));
+  if(BT.lastErg!==null&&Math.abs(w-BT.lastErg)<3&&now-BT.lastErgT<10000)return;
+  if(now-BT.lastErgT<900)return;
+  BT.lastErg=w;BT.lastErgT=now;BT.lastGrade=null;
+  cpWrite([0x05,w&0xff,(w>>8)&0xff]);
+}
+async function connectHR(){
+  if(!navigator.bluetooth){toast('Web Bluetooth indisponible');return}
+  try{
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x180d]}]});
+    const s=await dev.gatt.connect();const svc=await s.getPrimaryService(0x180d);const ch=await svc.getCharacteristic(0x2A37);
+    ch.addEventListener('characteristicvaluechanged',e=>{const dv=e.target.value;const f=dv.getUint8(0);BT.hr=(f&1)?dv.getUint16(1,true):dv.getUint8(1);BT.hrTs=performance.now()});
+    await ch.startNotifications();$('#dHr').classList.add('on');
+    dev.addEventListener('gattserverdisconnected',()=>$('#dHr').classList.remove('on'));
+    toast('Ceinture cardio connectée ✅');
+  }catch(e){if(e.name!=='NotFoundError')toast('Cardio : '+e.message)}
+}
+let demo=false;
+function setDemo(on){demo=on;$('#demoBox').style.display=on?'flex':'none';updateFoot()}
+
+/* ============ Séances ============ */
+const seg=(d,p0,p1,label,cad)=>({d,p0,p1:p1==null?p0:p1,label,cad});
+const WU=()=>[seg(480,.45,.68,'Échauffement progressif'),seg(60,.9,.9,'Mise en route'),seg(120,.55,.55,'Récupération')];
+const CD=()=>[seg(420,.6,.4,'Retour au calme')];
+function reps(n,work,rest,lw,lr,cad){const a=[];for(let i=0;i<n;i++){a.push(seg(work[0],work[1],null,`${lw} ${i+1}/${n}`,cad));if(i<n-1)a.push(seg(rest[0],rest[1],null,lr))}return a}
+const LIB={
+  recup:{name:'Récupération active',prof:'plat',desc:'Très facile, jambes qui tournent. Idéale après une garde ou une grosse séance.',f:l=>[seg(300,.4,.55,'Échauffement'),seg(1500+300*l,.55,.55,'Z1 souple, 90+ rpm'),seg(300,.5,.4,'Retour au calme')]},
+  endurance:{name:'Endurance fondamentale',prof:'vallonne',desc:'Z2, base aérobie. Doit rester conversationnelle.',f:l=>[seg(600,.5,.66,'Échauffement'),seg(2700+600*l,.68,.68,'Endurance Z2'),seg(300,.6,.45,'Retour au calme')]},
+  longue:{name:'Sortie longue + tempo',prof:'vallonne',desc:'Volume Z2 avec 3 blocs tempo.',f:l=>[seg(600,.5,.66,'Échauffement'),seg(1200,.68,.68,'Z2'),...reps(3,[600+120*l,.8],[600,.68],'Tempo','Z2'),seg(900,.66,.66,'Z2'),seg(300,.55,.45,'Retour au calme')]},
+  tempo:{name:'Tempo',prof:'vallonne',desc:'Allure soutenue mais tenable (Z3).',f:l=>[...WU(),...reps(3,[600+300*l,.8],[300,.55],'Tempo','Récup'),...CD()]},
+  sweetspot:{name:'Sweet spot',prof:'montagne',desc:'88-93 % FTP : le meilleur rapport gain/fatigue pour la FTP.',f:l=>[...WU(),...reps(3+l,[600,.9],[240,.55],'Sweet spot','Récup'),...CD()]},
+  seuil:{name:'Seuil (2 blocs)',prof:'montagne',desc:'Blocs longs à la FTP. Typique des cols.',f:l=>[...WU(),...reps(2,[[720,900,1200][l],.97],[360,.55],'Seuil','Récup'),...CD()]},
+  vo2:{name:'VO2max 3 min',prof:'vallonne',desc:'Efforts courts et durs (Z5). Développe la PMA.',f:l=>[...WU(),...reps(4+l,[180,1.18],[180,.5],'VO2','Récup'),...CD()]},
+  force:{name:'Force (cadence basse)',prof:'montagne',desc:'5 min à 80 % FTP à 55-60 rpm, assis.',f:l=>[...WU(),...reps(4+l,[300,.8],[240,.55],'Force 55-60 rpm','Récup souple 95 rpm',58),...CD()]},
+  overunder:{name:'Over-under',prof:'montagne',desc:'Alternance 105 % / 88 % FTP.',f:l=>{const a=[...WU()];for(let b=0;b<3;b++){for(let i=0;i<3+l;i++){a.push(seg(60,1.05,null,'Over'));a.push(seg(60,.88,null,'Under'))}if(b<2)a.push(seg(300,.55,null,'Récup'))}return[...a,...CD()]}},
+  pyramide:{name:'Pyramide',prof:'vallonne',desc:'1-2-3-4-3-2-1 min à 110 % FTP, récup égale.',f:l=>{const a=[...WU()];const P=[1,2,3,4,3,2,1];P.forEach((m,i)=>{a.push(seg(m*60,1.1-0.02*(2-l),null,`Pyramide ${m}'`));if(i<P.length-1)a.push(seg(m*60,.5,null,'Récup'))});return[...a,...CD()]}},
+};
+function buildWorkout(key,level=1){const L=LIB[key];const segs=L.f(level);let t=0;segs.forEach(s=>{s.t0=t;t+=s.d});return{key,level,name:L.name+` (niv. ${level+1})`,prof:L.prof,segs,dur:t}}
+function wkTargetAt(w,t){for(const s of w.segs)if(t<s.t0+s.d){const f=(t-s.t0)/s.d;return{s,p:s.p0+(s.p1-s.p0)*f,remain:s.t0+s.d-t}}return null}
+function wkAvgPower(w){let e=0;w.segs.forEach(s=>e+=s.d*(s.p0+s.p1)/2);return e/w.dur*S.ftp}
+const zoneCol=p=>p<.56?'#7f8c8d':p<.76?'#3498db':p<.9?'#2ecc71':p<1.05?'#f1c40f':p<1.2?'#e67e22':'#e74c3c';
+function drawWorkout(cv,w,tNow){
+  const W=cv.width=cv.clientWidth*dpr,H=cv.height=cv.clientHeight*dpr,ctx=cv.getContext('2d');ctx.clearRect(0,0,W,H);if(!W)return;
+  const maxP=Math.max(1.3,...w.segs.map(s=>Math.max(s.p0,s.p1)));
+  for(const s of w.segs){const x0=s.t0/w.dur*W,x1=(s.t0+s.d)/w.dur*W;ctx.fillStyle=zoneCol((s.p0+s.p1)/2);ctx.beginPath();ctx.moveTo(x0,H);ctx.lineTo(x0,H-s.p0/maxP*H);ctx.lineTo(x1,H-s.p1/maxP*H);ctx.lineTo(x1,H);ctx.closePath();ctx.fill()}
+  if(tNow!=null){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,tNow/w.dur*W,H);ctx.fillStyle='#fff';ctx.fillRect(tNow/w.dur*W-dpr,0,2*dpr,H)}
+}
+let workout=null,selKey=null;
+function renderWorkoutList(){
+  const box=$('#wList');box.innerHTML='';
+  for(const k in LIB){const w=buildWorkout(k,1);const d=document.createElement('div');d.className='wcard'+(selKey===k?' sel':'');
+    d.innerHTML=`<b>${esc(LIB[k].name)}</b> <small>· ${Math.round(w.dur/60)} min · ~${Math.round(wkAvgPower(w))} W moy.</small><canvas></canvas><small>${esc(LIB[k].desc)}</small>`;
+    d.onclick=()=>chooseWorkout(k,1);box.appendChild(d);requestAnimationFrame(()=>drawWorkout(d.querySelector('canvas'),w))}
+}
+async function chooseWorkout(key,level,planRef){
+  selKey=key;workout=buildWorkout(key,level);workout.planRef=planRef||null;renderWorkoutList();updateFoot();
+  $('#wk').style.display='block';$('#wkTitle').textContent=workout.name+' – '+Math.round(workout.dur/60)+' min';drawWorkout($('#wkCanvas'),workout,0);
+  if(planRef&&planRef.ergHint!=null)$('#ergChk').checked=planRef.ergHint;
+  if($('#wAuto').checked){try{await genFromUI({mode:'loop',km:estimateKm(workout,workout.prof),prof:workout.prof})}catch(e){toast(e.message,8000)}}
+  else toast(`Séance « ${workout.name} » sélectionnée`);
+}
+function flatSpeed(P){const m=S.weight+S.bike;let lo=0,hi=25;for(let i=0;i<40;i++){const v=(lo+hi)/2;const need=v*(m*9.81*S.crr+0.5*1.2*S.cda*v*v)/0.97;if(need>P)hi=v;else lo=v}return lo}
+function estimateKm(w,prof){const v=flatSpeed(wkAvgPower(w));const k={plat:1,vallonne:.85,montagne:.68}[prof]||.85;return Math.max(8,Math.round(v*w.dur*k/1000))}
+
+/* ============ Plan ============ */
+const GOALS={
+  forme:{label:'Forme générale',rot:['endurance','sweetspot','vo2','longue','tempo','recup']},
+  montagne:{label:'Grimper / cols',rot:['endurance','force','sweetspot','longue','seuil','recup']},
+  puissance:{label:'Puissance / VO2max',rot:['endurance','vo2','overunder','longue','pyramide','recup']},
+  reprise:{label:'Reprise en douceur',rot:['endurance','tempo','recup','longue','endurance','recup']},
+};
+const ERG_KEYS=['sweetspot','seuil','vo2','overunder','pyramide','force'];
+function makePlan(goal,n,weeks){
+  const p={goal,created:Date.now(),weeks:[]};
+  for(let w=0;w<weeks;w++){
+    const recov=(w+1)%4===0;const level=recov?0:Math.min(2,w%4);
+    let keys=GOALS[goal].rot.slice(0,n);
+    if(recov){keys=keys.slice(0,Math.max(2,n-1)).map(k=>ERG_KEYS.includes(k)?'tempo':k==='longue'?'endurance':k);keys[keys.length-1]='recup'}
+    p.weeks.push(keys.map(k=>({key:k,level,done:false})));
+  }
+  S.plan=p;saveProfile();renderPlan();
+}
+function renderPlan(){
+  const v=$('#planView'),plan=S.plan;if(!plan){v.innerHTML='<p class="hint">Aucun plan pour ce compte.</p>';return}
+  let h=`<h3>${esc(GOALS[plan.goal].label)} – ${esc(S.name)}</h3><table><tr><th>Semaine</th><th>Séance</th><th>Durée</th><th></th><th>Faite</th></tr>`;
+  plan.weeks.forEach((wk,wi)=>wk.forEach((s,si)=>{const w=buildWorkout(s.key,s.level);
+    h+=`<tr><td>${si===0?`S${wi+1}${(wi+1)%4===0?' (allégée)':''}`:''}</td><td>${esc(w.name)}</td><td>${Math.round(w.dur/60)} min</td><td><button class="sm" data-go="${wi},${si}">▶ Lancer</button></td><td><input type="checkbox" data-done="${wi},${si}" ${s.done?'checked':''}></td></tr>`}));
+  v.innerHTML=h+'</table>';
+  v.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const[wi,si]=b.dataset.go.split(',').map(Number);const s=S.plan.weeks[wi][si];chooseWorkout(s.key,s.level,{wi,si,ergHint:ERG_KEYS.includes(s.key)})});
+  v.querySelectorAll('[data-done]').forEach(c=>c.onchange=()=>{const[wi,si]=c.dataset.done.split(',').map(Number);S.plan.weeks[wi][si].done=c.checked;saveProfile()});
+}
+
+/* ============ Fantôme / défis ============ */
+let ghost=null; // {name, t:[s], d:[m]}
+function ghostDistAt(t){const T=ghost.t,D=ghost.d;if(t<=0)return 0;if(t>=T[T.length-1])return D[D.length-1];let lo=0,hi=T.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(T[m]<=t)lo=m;else hi=m}return D[lo]+(D[hi]-D[lo])*(t-T[lo])/((T[hi]-T[lo])||1)}
+function ghostTimeAt(d){const T=ghost.t,D=ghost.d;if(d>=D[D.length-1])return null;if(d<=D[0])return T[0];let lo=0,hi=D.length-1;while(hi-lo>1){const m=(lo+hi)>>1;if(D[m]<=d)lo=m;else hi=m}return T[lo]+(T[hi]-T[lo])*(d-D[lo])/((D[hi]-D[lo])||1)}
+function ghostTrace(rec){const T=[0],D=[0];rec.forEach((r,i)=>{if(i%5===0||i===rec.length-1){T.push(+r.mt.toFixed(1));D.push(+r.dist.toFixed(1))}});return{t:T,d:D}}
+function renderGhost(){
+  $('#tileGhost').style.display=ghost?'block':'none';
+  $('#ghostInfo').innerHTML=ghost?`Défi chargé : <b style="color:var(--blue)">${esc(ghost.name)}</b>, ${fr(ghost.d[ghost.d.length-1]/1000)} km en ${fmtTime(ghost.t[ghost.t.length-1])}. <button class="sm" id="bGhostOff">Retirer</button>`:'';
+  const b=$('#bGhostOff');if(b)b.onclick=()=>{ghost=null;renderGhost();updateFoot()};
+  if(ghostMarker)ghostMarker.setVisible(!!ghost);
+}
+async function loadChallenge(c,label){
+  const r=expandRoute(c.route,c.routeId);await setRoute(r,true);
+  ghost={name:label||c.by||'Fantôme',t:c.ghost.t,d:c.ghost.d};renderGhost();
+  if(c.workout&&LIB[c.workout.key]){workout=buildWorkout(c.workout.key,c.workout.level);$('#wk').style.display='block';$('#wkTitle').textContent=workout.name;drawWorkout($('#wkCanvas'),workout,0)}
+  updateFoot();toast(`Défi chargé : battez ${ghost.name} !`,6000);
+}
+function challengeOf(h){return{type:'streetride-challenge',v:1,by:h.by,date:h.date,route:h.route,routeId:h.routeId||routeIdOf(h.route),ghost:h.ghost,workout:h.workout||null,stats:h.stats}}
+function exportChallenge(h){download(`defi_${fileSafe(h.by)}_${fileSafe(h.route.name)}.streetride.json`,JSON.stringify(challengeOf(h)),'application/json')}
+function renderHistory(){
+  const v=$('#histView');const H=S.history||[];
+  if(!H.length){v.innerHTML='<p class="hint">Aucune sortie enregistrée pour ce compte.</p>';}
+  else{let h='<table><tr><th>Date</th><th>Parcours</th><th>Dist.</th><th>Temps</th><th>P moy / NP</th><th></th></tr>';
+    H.slice().reverse().forEach((x,ri)=>{const i=H.length-1-ri;h+=`<tr><td>${new Date(x.date).toLocaleDateString('fr-FR')}</td><td>${esc(x.route.name)}</td><td>${fr(x.stats.dist/1000)} km</td><td>${fmtTime(x.stats.time)}</td><td>${x.stats.avgP} / ${x.stats.np} W</td><td>${x.cloudId?`<button class="sm" data-lk="${i}">🔗 Lien</button> `:``}<button class="sm" data-ch="${i}">🤝 Fichier</button> <button class="sm" data-gh="${i}">👻 Rejouer</button> <button class="sm" data-del="${i}">🗑</button></td></tr>`});
+    v.innerHTML=h+'</table>';
+    v.querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>exportChallenge(H[+b.dataset.ch]));
+    v.querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>copyLink(H[+b.dataset.lk].cloudId));
+    v.querySelectorAll('[data-gh]').forEach(b=>b.onclick=()=>{const x=H[+b.dataset.gh];loadChallenge(challengeOf(x),S.name+' du '+new Date(x.date).toLocaleDateString('fr-FR'))});
+    v.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const x=H[+b.dataset.del];if(!confirm(x.cloudId&&cloudBound()?'Supprimer cette sortie (ici et en ligne) ?':'Supprimer cette sortie ?'))return;if(x.cloudId&&cloudBound()){const{error}=await sb.from('rides').delete().eq('id',x.cloudId);if(error)return toast('Suppression en ligne impossible : '+error.message)}H.splice(H.indexOf(x),1);saveProfile();renderHistory()});
+  }
+  const o=$('#otherView');let h2='';
+  for(const id of accounts.ids){if(id===accounts.cur)continue;const p=load('sr_p_'+id,{});(p.history||[]).slice(-5).reverse().forEach(x=>{h2+=`<tr><td>${esc(p.name)}</td><td>${new Date(x.date).toLocaleDateString('fr-FR')}</td><td>${esc(x.route.name)}</td><td>${fmtTime(x.stats.time)}</td><td><button class="sm" data-oid="${id}" data-od="${x.date}">⚔️ Défier</button></td></tr>`})}
+  o.innerHTML=h2?'<table>'+h2+'</table>':'<p class="hint">Aucune sortie dans les autres comptes.</p>';
+  o.querySelectorAll('[data-oid]').forEach(b=>b.onclick=()=>{const p=load('sr_p_'+b.dataset.oid,{});const x=(p.history||[]).find(y=>String(y.date)===b.dataset.od);if(x)loadChallenge(challengeOf(x),p.name)});
+}
+
+/* ============ Profil altimétrique ============ */
+let profBg=null;
+const gradeCol=g=>g<0.02?'#27ae60':g<0.05?'#f1c40f':g<0.08?'#e67e22':g<0.11?'#e74c3c':'#8e44ad';
+function drawProfileBg(){
+  const cv=$('#profile');const W=cv.width=cv.clientWidth*dpr,H=cv.height=cv.clientHeight*dpr;
+  profBg=document.createElement('canvas');profBg.width=W;profBg.height=H;if(!route||!route.hasEle||!W)return;
+  const ctx=profBg.getContext('2d');const P=route.pts,span=Math.max(30,route.maxEle-route.minEle);
+  const x=d=>d/route.total*W,y=e=>H-4*dpr-(e-route.minEle)/span*(H-26*dpr);
+  const k=Math.max(1,Math.floor(P.length/(W/2)));
+  for(let i=0;i+k<P.length;i+=k){const a=P[i],b=P[Math.min(i+k,P.length-1)];const g=(b.ele-a.ele)/Math.max(1,b.d-a.d);
+    ctx.fillStyle=gradeCol(g);ctx.beginPath();ctx.moveTo(x(a.d),H);ctx.lineTo(x(a.d),y(a.ele));ctx.lineTo(x(b.d)+0.5,y(b.ele));ctx.lineTo(x(b.d)+0.5,H);ctx.closePath();ctx.fill()}
+  ctx.fillStyle='rgba(255,255,255,.9)';ctx.font=`bold ${11*dpr}px system-ui`;
+  climbs.forEach(c=>ctx.fillText('▲'+c.n,Math.min(x(c.e)-10*dpr,W-20*dpr),Math.max(12*dpr,y(c.top)-4*dpr)));
+}
+function drawProfile(){
+  const cv=$('#profile');const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
+  if(!route){$('#profInfo').textContent='';return}
+  if(profBg)ctx.drawImage(profBg,0,0);
+  ctx.fillStyle='rgba(0,0,0,.35)';const xr=ride.dist/route.total*cv.width;ctx.fillRect(0,0,xr,cv.height);
+  if(ghost){const gd=ghostDistAt(ride.time);const xg=(gd%route.total)/route.total*cv.width;ctx.fillStyle='#3fa9f5';ctx.fillRect(xg-dpr,0,3*dpr,cv.height)}
+  ctx.fillStyle='#fff';ctx.fillRect(xr-dpr,0,2*dpr,cv.height);
+  const d=ride.dist,e=Math.min(route.total,d+1000);const g1=e>d+50?(posAt(e).ele-posAt(d).ele)/(e-d):0;
+  $('#profInfo').textContent=`Alt. ${Math.round(posAt(d).ele)} m · prochain km : ${pct(g1)} · reste ${fr((route.total-d)/1000)} km`;
+}
+
+/* ============ Annonces des pentes ============ */
+let ann={},annLast={steep:0,desc:0},annT=0;
+function say(msg){
+  const b=$('#banner');b.textContent=msg;b.style.display='block';clearTimeout(say._t);say._t=setTimeout(()=>b.style.display='none',7000);
+  if(GS.voice&&window.speechSynthesis){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg.replace(/–/g,',').replace(/\+(\d)/g,'plus $1').replace(/−/g,'moins '));u.lang='fr-FR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
+}
+function checkAnnounce(){
+  const now=performance.now();if(now-annT<800)return;annT=now;
+  const d=ride.dist;
+  climbs.forEach((c,i)=>{const a=ann[i]||(ann[i]={});const to=c.s-d;
+    if(to<=1000&&to>600&&!a.k1){a.k1=1;say(`Dans 1 km : ${c.kind.toLowerCase()} de ${kmTxt(c.len)} à ${pct(c.avg)}, max ${pct(c.max)}`)}
+    else if(to<=250&&to>0&&!a.m3){a.m3=1;say(`Dans ${Math.max(10,Math.round(to/10)*10)} m : début de la montée`)}
+    if(d>=c.s&&d<c.e){
+      if(!a.st){a.st=1;say(`C'est parti : ${kmTxt(c.len)} à ${pct(c.avg)} de moyenne`)}
+      const rem=c.e-d;const rg=(c.top-posAt(d).ele)/Math.max(rem,1);
+      if(c.len>=2000&&rem<=1000&&rem>850&&!a.l1){a.l1=1;say(`Plus qu'un kilomètre, encore ${pct(rg)} de moyenne`)}
+      if(rem<=200&&rem>100&&!a.top){a.top=1;say('Sommet dans 200 m, on lâche tout !')}
+    }
+    if(d>=c.e&&a.st&&!a.end){a.end=1;say(`Sommet ! ${Math.round(c.gain)} m de dénivelé avalés`)}
+  });
+  const g=gradeAt(d);
+  if(g>=0.10&&now-annLast.steep>60000){annLast.steep=now;say(`Passage raide : ${pct(g)}`)}
+  const ahead=Math.min(route.total,d+400);
+  if(ahead-d>200){const ga=(posAt(ahead).ele-posAt(d).ele)/(ahead-d);if(ga<=-0.05&&g>-0.03&&now-annLast.desc>120000){annLast.desc=now;say(`Descente à venir : ${pct(ga)} sur ${kmTxt(ahead-d)}`)}}
+}
+function updateClimbPanel(){
+  const box=$('#climb');if(!route||!climbs.length){box.style.display='none';return}
+  const d=ride.dist;let c=climbs.find(x=>d>=x.s&&d<x.e);const inside=!!c;
+  if(!c)c=climbs.find(x=>x.s>d&&x.s-d<2000);
+  if(!c){box.style.display='none';return}
+  box.style.display='block';
+  if(inside){const rem=c.e-d,eleRem=c.top-posAt(d).ele;
+    $('#cTitle').textContent=`${c.kind} ${c.n}/${climbs.length} · ${pct(c.avg)}`;$('#cRem').textContent=`reste ${kmTxt(rem)}`;
+    $('#cBar').style.width=((d-c.s)/c.len*100)+'%';
+    $('#cBody').textContent=`Encore ${Math.round(Math.max(0,eleRem))} m de D+ · ${pct(Math.max(0,eleRem)/Math.max(rem,1))} de moyenne restante · sommet à ${Math.round(c.top)} m`}
+  else{$('#cTitle').textContent=`Prochaine montée (${c.n}/${climbs.length})`;$('#cRem').textContent=`dans ${kmTxt(c.s-d)}`;$('#cBar').style.width='0%';
+    $('#cBody').textContent=`${kmTxt(c.len)} à ${pct(c.avg)} · max ${pct(c.max)} · +${Math.round(c.gain)} m`}
+}
+
+/* ============ Simulation & enregistrement ============ */
+const ride={};
+function resetRide(){Object.assign(ride,{running:false,dist:0,v:0,time:0,asc:0,lastEle:null,rec:[],lastRec:0,started:null,wkT:0,laps:0,eSum:0,cadSum:0,cadT:0,hrSum:0,hrT:0,vmax:0,p3:[],np:null});ann={};$('#bStart').textContent='▶ Démarrer';svLastD=-1e9}
+resetRide();
+function currentPower(){if(demo)return +$('#demoP').value;if(BT.connected&&performance.now()-BT.ts<3000)return Math.max(0,BT.power);return 0}
+function currentCad(){if(demo)return currentPower()>0?((workout&&wkTargetAt(workout,ride.wkT)?.s.cad)||88):0;return performance.now()-BT.cadTs<3000?BT.cad:0}
+function currentHr(){const n=performance.now();return BT.hr&&n-BT.hrTs<5000?BT.hr:0}
+let lastTick=performance.now(),wakeLock=null;
+function tick(){
+  const now=performance.now();const dt=Math.min(1,(now-lastTick)/1000);lastTick=now;
+  const P=currentPower();
+  ride.p3.push([now,P]);while(ride.p3.length&&now-ride.p3[0][0]>3000)ride.p3.shift();
+  if(ride.running&&route&&route.hasEle){
+    const m=S.weight+S.bike,g=gradeAt(ride.dist),th=Math.atan(g),v=ride.v;
+    const F=m*9.81*(Math.sin(th)+S.crr*Math.cos(th))+0.5*1.2*S.cda*v*v;
+    const a=(P*0.97/Math.max(v,1.0)-F)/(m+1.5);
+    ride.v=Math.max(0,v+a*dt);if(P<=0&&ride.v<0.3)ride.v=0;
+    ride.dist+=ride.v*dt;ride.vmax=Math.max(ride.vmax,ride.v);
+    if(ride.v>0.3||P>0){ride.time+=dt;ride.wkT+=dt;ride.eSum+=P*dt;const c=currentCad();if(c>0){ride.cadSum+=c*dt;ride.cadT+=dt}const h=currentHr();if(h){ride.hrSum+=h*dt;ride.hrT+=dt}}
+    if(ride.dist>=route.total){
+      if(workout&&ride.wkT<workout.dur){ride.dist-=route.total;ride.laps++;ride.lastEle=null;svLastD=-1e9;ann={};toast('Fin du parcours : on repart pour un tour pour finir la séance')}
+      else{ride.dist=route.total;finishRide();return}
+    }
+    const e=posAt(ride.dist).ele;if(ride.lastEle!=null&&e>ride.lastEle)ride.asc+=e-ride.lastEle;ride.lastEle=e;
+    const tgt=workout?wkTargetAt(workout,ride.wkT):null;
+    if($('#ergChk').checked&&tgt)sendErg(tgt.p*S.ftp);
+    else sendGrade(gradeAt(ride.dist)*100*S.difficulty/100);
+    if(now-ride.lastRec>=1000){ride.lastRec=now;const p=posAt(ride.dist);
+      ride.rec.push({t:Date.now(),mt:ride.time,lat:p.lat,lon:p.lon,ele:p.ele,dist:ride.laps*route.total+ride.dist,p:P,cad:Math.round(currentCad()),hr:currentHr(),v:ride.v});
+      if(ride.rec.length%5===0)ride.np=calcNP(ride.rec.map(x=>x.p))}
+    checkAnnounce();updateSV(false);
+  }
+  updateHUD();
+}
+function calcNP(pw){if(pw.length<30)return null;let s=0,acc=0,c=0;for(let i=0;i<pw.length;i++){s+=pw[i];if(i>=30)s-=pw[i-30];if(i>=29){acc+=(s/30)**4;c++}}return (acc/c)**0.25}
+let hudT=0,mapT=0;
+function updateHUD(){
+  const now=performance.now();if(now-hudT<240)return;hudT=now;
+  const p3=ride.p3.length?ride.p3.reduce((a,b)=>a+b[1],0)/ride.p3.length:0;
+  const totalDist=ride.laps*(route?route.total:0)+ride.dist;
+  $('#tPow').textContent=Math.round(p3);$('#tWkg').textContent=fr(p3/S.weight)+' W/kg';
+  $('#tAvgPow').textContent=ride.time>0?Math.round(ride.eSum/ride.time):0;$('#tNp').textContent='NP '+(ride.np?Math.round(ride.np)+' W':'–')+(ride.time>0?` · ${Math.round(ride.eSum/1000)} kJ`:'');
+  $('#tCad').textContent=Math.round(currentCad());$('#tAvgCad').textContent='moy. '+(ride.cadT>0?Math.round(ride.cadSum/ride.cadT):'–');
+  const hr=currentHr();$('#tHr').textContent=hr||'–';$('#tAvgHr').textContent='moy. '+(ride.hrT>0?Math.round(ride.hrSum/ride.hrT):'–');
+  $('#tTime').textContent=fmtTime(ride.time);$('#tClock').textContent=new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  $('#tDist').textContent=fr(totalDist/1000,2);$('#tRemain').textContent=route?'reste '+fr((route.total-ride.dist)/1000)+' km':'';
+  $('#tSpd').textContent=fr(ride.v*3.6);$('#tMaxSpd').textContent='max '+fr(ride.vmax*3.6);
+  $('#tAvgSpd').textContent=ride.time>0?fr(totalDist/ride.time*3.6):'0,0';
+  const g=route&&route.hasEle?gradeAt(ride.dist):0;const ge=$('#tGrade');ge.textContent=pct(g);ge.style.color=gradeCol(g);
+  $('#tGradeSim').textContent=$('#ergChk').checked&&workout?'ERG actif':`ressenti ${pct(g*S.difficulty/100)}`;
+  $('#tAsc').textContent=Math.round(ride.asc);$('#tAlt').textContent=route&&route.hasEle?'alt. '+Math.round(posAt(ride.dist).ele)+' m':'';
+  if(ghost){const gd=ghostDistAt(ride.time);const gapM=totalDist-gd;const gt=ghostTimeAt(totalDist);
+    const gapS=gt==null?null:gt-ride.time; // >0 : vous êtes devant
+    const el=$('#tGhost');el.textContent=gapS==null?'arrivé':(gapS>=0?'+':'−')+fmtTime(Math.abs(gapS));el.style.color=gapS==null||gapS<0?'var(--bad)':'var(--ok)';
+    $('#tGhostName').textContent='vs '+ghost.name;$('#tGhostM').textContent=(gapM>=0?'devant de ':'derrière de ')+kmTxt(Math.abs(gapM));
+    if(ghostMarker&&route){const p=posAt(gd%route.total);ghostMarker.setPosition({lat:p.lat,lng:p.lon})}}
+  drawProfile();updateClimbPanel();
+  if(workout){const t=wkTargetAt(workout,ride.wkT);drawWorkout($('#wkCanvas'),workout,Math.min(ride.wkT,workout.dur));
+    if(t){const tw=Math.round(t.p*S.ftp);$('#wkLabel').textContent=t.s.label+(t.s.cad?` · ${t.s.cad} rpm`:'');$('#wkTarget').textContent=tw+' W';$('#wkTarget').style.color=zoneCol(t.p);
+      $('#wkRemain').textContent=`${fmtTime(t.remain)} · fin ${fmtTime(workout.dur-ride.wkT)}`;
+      const dlt=Math.round(p3-tw);$('#wkDelta').textContent=$('#ergChk').checked?'ERG':(dlt>0?'+':'')+dlt+' W';$('#wkDelta').style.color=Math.abs(dlt)<tw*0.05?'var(--ok)':'var(--acc)'}
+    else{$('#wkLabel').textContent='Séance terminée ✅ – roulez libre';$('#wkTarget').textContent='–';$('#wkDelta').textContent='';
+      if(workout.planRef&&S.plan&&!workout._marked){workout._marked=true;const r=workout.planRef;if(S.plan.weeks[r.wi]&&S.plan.weeks[r.wi][r.si]){S.plan.weeks[r.wi][r.si].done=true;saveProfile();renderPlan()}}
+      if($('#ergChk').checked)$('#ergChk').checked=false}}
+  if(G&&miniMarker&&route&&now-mapT>1000){mapT=now;const p=posAt(ride.dist);miniMarker.setPosition({lat:p.lat,lng:p.lon})}
+}
+setInterval(tick,200);
+
+async function startPause(){
+  if(!route){toast('Choisissez d\'abord un parcours (menu → Parcours ou Séances)');openMenu('tRoute');return}
+  if(!BT.connected&&!demo){toast('Connectez le home trainer ou activez le mode démo (menu → Réglages)');openMenu('tSet');return}
+  ride.running=!ride.running;
+  if(ride.running){if(!ride.started)ride.started=Date.now();$('#bStart').textContent='⏸ Pause';updateSV(true);
+    try{wakeLock=await navigator.wakeLock?.request('screen')}catch(e){}}
+  else{$('#bStart').textContent='▶ Reprendre';if(BT.connected&&!$('#ergChk').checked)sendGrade(0)}
+}
+let lastSummary=null;
+function finishRide(){
+  ride.running=false;$('#bStart').textContent='▶ Démarrer';try{wakeLock&&wakeLock.release()}catch(e){}
+  if(ride.rec.length<10){toast('Sortie trop courte pour être enregistrée');return}
+  const r=ride.rec,pw=r.map(x=>x.p);const avg=Math.round(pw.reduce((a,b)=>a+b,0)/pw.length);
+  const np=Math.round(calcNP(pw)||avg);const IF=np/S.ftp,tss=r.length*np*IF/(S.ftp*3600)*100;const hrs=r.filter(x=>x.hr>0).map(x=>x.hr);
+  const dist=r[r.length-1].dist,avgHr=hrs.length?Math.round(hrs.reduce((a,b)=>a+b,0)/hrs.length):null;
+  const stats={time:Math.round(ride.time),dist:Math.round(dist),asc:Math.round(ride.asc),avgP:avg,np,IF:+IF.toFixed(2),tss:Math.round(tss),avgHr,maxP:Math.max(...pw),avgCad:ride.cadT?Math.round(ride.cadSum/ride.cadT):null};
+  const kv={'Durée':fmtTime(stats.time),'Distance':fr(dist/1000)+' km','Vitesse moy.':fr(dist/Math.max(1,ride.time)*3.6)+' km/h','D+':stats.asc+' m','Puissance moy.':avg+' W','Puissance normalisée':np+' W','IF':fr(IF,2),'TSS':stats.tss,'Cadence moy.':stats.avgCad??'–','FC moy.':avgHr?avgHr+' bpm':'–','Énergie':Math.round(ride.eSum/1000)+' kJ'};
+  if(ghost){const gEnd=ghost.d[ghost.d.length-1],gT=ghost.t[ghost.t.length-1];
+    if(dist>=gEnd-1){const myT=r.find(x=>x.dist>=gEnd-1)?.mt??ride.time;const diff=gT-myT;kv['vs '+ghost.name]=(diff>=0?'gagné de ':'perdu de ')+fmtTime(Math.abs(diff))}
+    else kv['vs '+ghost.name]='défi non terminé'}
+  $('#sumKv').innerHTML=Object.entries(kv).map(([k,v])=>`<div><span class="hint">${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const fin=r.find(x=>x.dist>=route.total-20);stats.finish=fin?Math.round(fin.mt):null;
+  const h={date:Date.now(),by:S.name,route:route.compact||compactRoute(route),routeId:route.cloudId,ghost:ghostTrace(r),workout:workout?{key:workout.key,level:workout.level}:null,stats};
+  S.history=S.history||[];S.history.push(h);while(S.history.length>15)S.history.shift();saveProfile();renderHistory();
+  lastSummary={h,rec:r.slice(),name:`StreetRide – ${route.name}${workout?' – '+workout.name:''}`};
+  $('#sumStrava').textContent=S.strava?'':'Connectez Strava (menu → Strava & Coros) pour envoyer la sortie en un clic.';
+  $('#summary').classList.remove('hide');
+  if(cloudBound())uploadRide(h).then(()=>{saveProfile();renderHistory();$('#sumStrava').textContent=(S.publish?'☁️ Sortie enregistrée en ligne et publiée dans le classement. ':'☁️ Sortie enregistrée en ligne (privée). ')+$('#sumStrava').textContent}).catch(e=>toast('Envoi en ligne impossible : '+e.message,8000));
+}
+
+/* ============ Export TCX & FIT ============ */
+function toTCX(rec,name){
+  const r=rec;const iso=t=>new Date(t).toISOString();const total=r[r.length-1].mt;
+  const tp=r.map(x=>`<Trackpoint><Time>${iso(x.t)}</Time><Position><LatitudeDegrees>${x.lat.toFixed(7)}</LatitudeDegrees><LongitudeDegrees>${x.lon.toFixed(7)}</LongitudeDegrees></Position><AltitudeMeters>${x.ele.toFixed(1)}</AltitudeMeters><DistanceMeters>${x.dist.toFixed(1)}</DistanceMeters>${x.hr?`<HeartRateBpm><Value>${x.hr}</Value></HeartRateBpm>`:''}<Cadence>${x.cad}</Cadence><Extensions><ns3:TPX><ns3:Speed>${x.v.toFixed(2)}</ns3:Speed><ns3:Watts>${Math.round(x.p)}</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+<Activities><Activity Sport="Biking"><Id>${iso(r[0].t)}</Id><Lap StartTime="${iso(r[0].t)}"><TotalTimeSeconds>${Math.round(total)}</TotalTimeSeconds><DistanceMeters>${r[r.length-1].dist.toFixed(1)}</DistanceMeters><Calories>${Math.round(r.reduce((a,b)=>a+b.p,0)/1000)}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
+${tp}
+</Track></Lap><Notes>${esc(name||'StreetRide')}</Notes></Activity></Activities></TrainingCenterDatabase>`;
+}
+const FIT_CRC=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
+function fitCrc(crc,byte){let t=FIT_CRC[crc&0xF];crc=(crc>>4)&0x0FFF;crc=crc^t^FIT_CRC[byte&0xF];t=FIT_CRC[crc&0xF];crc=(crc>>4)&0x0FFF;return crc^t^FIT_CRC[(byte>>4)&0xF]}
+const FIT_INVALID={0x00:0xFF,0x02:0xFF,0x84:0xFFFF,0x85:0x7FFFFFFF,0x86:0xFFFFFFFF,0x8C:0};
+function toFIT(rec,stats){
+  const b=[],defs={};
+  const u8=v=>b.push(v&255),u16=v=>{u8(v);u8(v>>8)},u32=v=>{u8(v);u8(v>>8);u8(v>>16);u8(v>>>24)};
+  const def=(l,g,f)=>{u8(0x40|l);u8(0);u8(0);u16(g);u8(f.length);f.forEach(x=>{u8(x[0]);u8(x[1]);u8(x[2])});defs[l]=f};
+  const msg=(l,vals)=>{u8(l);defs[l].forEach((f,i)=>{let v=vals[i];if(v==null||!isFinite(v))v=FIT_INVALID[f[2]];v=Math.round(v);if(f[1]===1)u8(v);else if(f[1]===2)u16(v);else u32(v)})};
+  const ft=t=>Math.round(t/1000)-631065600;const sc=x=>Math.round(x*2147483648/180);
+  const t0=ft(rec[0].t),t1=ft(rec[rec.length-1].t),dist=rec[rec.length-1].dist,timer=stats.time,elapsed=t1-t0+1;
+  def(0,0,[[0,1,0x00],[1,2,0x84],[2,2,0x84],[3,4,0x8C],[4,4,0x86]]);msg(0,[4,255,0,Math.floor(Math.random()*1e9)+1,t0]);
+  def(1,21,[[253,4,0x86],[0,1,0x00],[1,1,0x00]]);msg(1,[t0,0,0]);
+  def(2,20,[[253,4,0x86],[0,4,0x85],[1,4,0x85],[2,2,0x84],[3,1,0x02],[4,1,0x02],[5,4,0x86],[6,2,0x84],[7,2,0x84]]);
+  let lastT=-1;
+  for(const r of rec){const t=ft(r.t);if(t<=lastT)continue;lastT=t;msg(2,[t,sc(r.lat),sc(r.lon),(r.ele+500)*5,r.hr||null,r.cad,r.dist*100,r.v*1000,r.p])}
+  msg(1,[t1,0,4]);
+  def(3,19,[[253,4,0x86],[0,1,0x00],[1,1,0x00],[2,4,0x86],[7,4,0x86],[8,4,0x86],[9,4,0x86],[19,2,0x84],[21,2,0x84]]);
+  msg(3,[t1,9,1,t0,elapsed*1000,timer*1000,dist*100,stats.avgP,stats.asc]);
+  def(4,18,[[253,4,0x86],[0,1,0x00],[1,1,0x00],[2,4,0x86],[5,1,0x00],[6,1,0x00],[7,4,0x86],[8,4,0x86],[9,4,0x86],[16,1,0x02],[18,1,0x02],[20,2,0x84],[21,2,0x84],[22,2,0x84],[25,2,0x84],[26,2,0x84]]);
+  msg(4,[t1,8,1,t0,2,58,elapsed*1000,timer*1000,dist*100,stats.avgHr,stats.avgCad,stats.avgP,stats.maxP,stats.asc,0,1]);
+  def(5,34,[[253,4,0x86],[0,4,0x86],[1,2,0x84],[2,1,0x00],[3,1,0x00],[4,1,0x00],[5,4,0x86]]);
+  msg(5,[t1,timer*1000,1,0,26,1,t1-new Date().getTimezoneOffset()*60]);
+  const hdr=[14,0x20,0x54,0x08,b.length&255,(b.length>>8)&255,(b.length>>16)&255,(b.length>>>24)&255,0x2E,0x46,0x49,0x54];
+  let c=0;hdr.forEach(x=>c=fitCrc(c,x));hdr.push(c&255,c>>8);
+  const all=hdr.concat(b);let c2=0;all.forEach(x=>c2=fitCrc(c2,x));all.push(c2&255,c2>>8);
+  return new Uint8Array(all);
+}
+
+/* ============ Strava ============ */
+const STRAVA='https://www.strava.com';
+function renderStrava(){
+  $('#stId').value=GS.stravaId;$('#stSecret').value=GS.stravaSecret;
+  const st=S.strava;
+  $('#stravaState').innerHTML=st?`<span class="ok">✅ Connecté</span> pour <b>${esc(S.name)}</b>${st.athlete?` (compte Strava : ${esc(st.athlete)})`:''}.`:`<span class="ko">Non connecté</span> pour <b>${esc(S.name)}</b>.`+(location.protocol==='file:'?' ⚠️ L\'app est ouverte en file:// : Strava exige une adresse http://localhost ou https.':'')+(!stravaId()?' Faites d\'abord la configuration ci-dessous.':'');
+}
+$('#bStSave').onclick=()=>{GS.stravaId=$('#stId').value.trim();GS.stravaSecret=$('#stSecret').value.trim();saveGlobal();renderStrava();toast('Configuration Strava enregistrée')};
+const stravaId=()=>GS.stravaId||CFG.stravaClientId;
+const stravaViaServer=()=>!GS.stravaSecret&&!!CFG.stravaClientId&&!!sb&&!GS.stravaId;
+async function stravaTokenRequest(params){
+  if(stravaViaServer()){const{data,error}=await sb.functions.invoke('strava-token',{body:params});if(error)throw new Error(error.message);if(!data||!data.access_token)throw new Error((data&&(data.message||data.error))||'réponse invalide');return data}
+  const r=await fetch(STRAVA+'/oauth/token',{method:'POST',body:new URLSearchParams(Object.assign({client_id:GS.stravaId,client_secret:GS.stravaSecret},params))});const j=await r.json();if(!r.ok)throw new Error(j.message||r.status);return j;
+}
+$('#bStrava').onclick=()=>{
+  if(!stravaId()||(!stravaViaServer()&&!GS.stravaSecret)){toast('Strava n\'est pas configuré sur ce site : renseignez votre Client ID et Client Secret (Configuration)',7000);openMenu('tSync');return}
+  if(location.protocol==='file:'){toast('Ouvrez l\'app via http://localhost (voir les explications) pour connecter Strava',8000);return}
+  saveProfile();
+  const redirect=location.origin+location.pathname;
+  location.href=`${STRAVA}/oauth/authorize?client_id=${encodeURIComponent(stravaId())}&response_type=code&redirect_uri=${encodeURIComponent(redirect)}&approval_prompt=auto&scope=read,read_all,profile:read_all,activity:write&state=${encodeURIComponent(accounts.cur)}`;
+};
+$('#bStravaOff').onclick=()=>{S.strava=null;saveProfile();renderStrava()};
+async function stravaHandleRedirect(){
+  const q=new URLSearchParams(location.search);if(!q.has('code')&&!q.has('error'))return;
+  history.replaceState(null,'',location.pathname);
+  if(q.has('error')){toast('Connexion Strava refusée');return}
+  const pid=q.get('state');if(pid&&accounts.ids.includes(pid)&&pid!==accounts.cur)switchProfile(pid);
+  try{
+    const j=await stravaTokenRequest({code:q.get('code'),grant_type:'authorization_code'});
+    S.strava={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at,athlete:j.athlete?`${j.athlete.firstname||''} ${j.athlete.lastname||''}`.trim():''};
+    saveProfile();renderStrava();toast('Strava connecté ✅');
+  }catch(e){toast('Échec de la connexion Strava : '+e.message,8000)}
+}
+async function stravaToken(){
+  const st=S.strava;if(!st)throw new Error('Strava non connecté pour ce compte');
+  if(st.expires_at*1000<Date.now()+120000){
+    let j;try{j=await stravaTokenRequest({grant_type:'refresh_token',refresh_token:st.refresh_token})}catch(e){throw new Error('Renouvellement Strava impossible : reconnectez-vous')}
+    Object.assign(st,{access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at});saveProfile();
+  }
+  return st.access_token;
+}
+async function stravaApi(path,opt={}){
+  const tok=await stravaToken();const r=await fetch(STRAVA+'/api/v3'+path,Object.assign({},opt,{headers:Object.assign({Authorization:'Bearer '+tok},opt.headers||{})}));
+  if(!r.ok){let m=r.status;try{const j=await r.json();m=j.message+(j.errors?' '+JSON.stringify(j.errors):'')}catch(e){}throw new Error('Strava : '+m)}
+  return r;
+}
+async function stravaUpload(){
+  if(!lastSummary)return;const el=$('#sumStrava');
+  try{
+    el.textContent='Envoi vers Strava…';
+    const fd=new FormData();fd.append('file',new Blob([toFIT(lastSummary.rec,lastSummary.h.stats)],{type:'application/octet-stream'}),'streetride.fit');
+    fd.append('data_type','fit');fd.append('name',lastSummary.name);fd.append('description','Sortie home trainer StreetRide (Street View)');fd.append('trainer','1');fd.append('external_id','streetride-'+lastSummary.h.date);
+    let up=await (await stravaApi('/uploads',{method:'POST',body:fd})).json();
+    for(let i=0;i<15&&!up.activity_id&&!up.error;i++){await new Promise(r=>setTimeout(r,2000));up=await (await stravaApi('/uploads/'+up.id)).json()}
+    if(up.error)throw new Error(up.error);
+    if(up.activity_id)el.innerHTML=`✅ Envoyé sur Strava : <a href="${STRAVA}/activities/${up.activity_id}" target="_blank" style="color:#fc4c02">voir l'activité</a>`;
+    else el.textContent='Envoyé, Strava est encore en train de traiter le fichier.';
+  }catch(e){el.textContent='❌ '+e.message+' (vous pouvez télécharger le FIT et l\'importer à la main)'}
+}
+$('#bStravaAth').onclick=async()=>{try{const a=await (await stravaApi('/athlete')).json();if(a.ftp)S.ftp=a.ftp;if(a.weight)S.weight=Math.round(a.weight);saveProfile();bindSettings();renderWorkoutList();toast(`Strava : FTP ${a.ftp?a.ftp+' W':'non renseignée'}, poids ${a.weight?Math.round(a.weight)+' kg':'non renseigné'}`,6000)}catch(e){toast(e.message,8000)}};
+$('#bStravaRoutes').onclick=async()=>{const box=$('#stravaRoutes');try{box.textContent='Chargement…';const list=await (await stravaApi('/athlete/routes?per_page=50')).json();
+  if(!list.length){box.textContent='Aucun itinéraire enregistré dans Strava.';return}
+  box.innerHTML='<table>'+list.map(r=>`<tr><td>${esc(r.name)}</td><td>${fr(r.distance/1000)} km</td><td>${Math.round(r.elevation_gain||0)} m D+</td><td><button class="sm" data-rid="${r.id_str||r.id}">Charger</button></td></tr>`).join('')+'</table>';
+  box.querySelectorAll('[data-rid]').forEach(b=>b.onclick=async()=>{try{const g=await (await stravaApi('/routes/'+b.dataset.rid+'/export_gpx')).text();const x=parseGPX(g);const r=buildRoute(x.pts,x.name);if(!r.hasEle){if(!G&&!(await initMaps()))throw new Error('Clé Google nécessaire pour les altitudes');await fillElevation(r)}await setRoute(r);toast('Itinéraire Strava chargé ✅')}catch(e){toast(e.message,8000)}});
+ }catch(e){box.textContent=e.message}};
+
+/* ============ Compte en ligne (Supabase) ============ */
+
+const shareUrl=id=>location.origin+location.pathname+'?defi='+encodeURIComponent(id);
+async function copyLink(id){const u=shareUrl(id);try{await navigator.clipboard.writeText(u);toast('Lien copié : envoyez-le à qui vous voulez 🔗',6000)}catch(e){prompt('Copiez ce lien :',u)}}
+async function initCloud(){
+  if(!CFG.supabaseUrl||!CFG.supabaseAnonKey){renderCloud();return}
+  try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseAnonKey)}
+  catch(e){console.warn(e);renderCloud();return}
+  document.body.classList.add('cloud');
+  const{data}=await sb.auth.getSession();cloudUser=data.session?.user||null;
+  sb.auth.onAuthStateChange((ev,sess)=>{const u=sess?.user||null;const changed=(u?.id)!==(cloudUser?.id);cloudUser=u;if(changed&&u)onCloudLogin();renderCloud()});
+  if(cloudUser)await onCloudLogin();
+  renderCloud();
+  const d=new URLSearchParams(location.search).get('defi');if(d){history.replaceState(null,'',location.pathname);openChallengeLink(d)}
+}
+function renderCloud(){
+  const st=$('#cloudState');
+  if(!sb){$('#cloudBox').style.display=CFG.supabaseUrl?'block':'none';st.textContent='Serveur indisponible : l\'app fonctionne en mode local.';$('#cloudLogin').style.display='none';$('#cloudIn').style.display='none';return}
+  if(!cloudUser){st.innerHTML='Non connecté. Créez un compte gratuit pour sauvegarder vos sorties et défier vos amis.';$('#cloudLogin').style.display='flex';$('#cloudIn').style.display='none';return}
+  st.innerHTML=`<span class="ok">✅ Connecté</span> : ${esc(cloudUser.email||'')} · pseudo <b>${esc(S.name)}</b> (modifiable avec « Renommer »)`;
+  $('#cloudLogin').style.display='none';$('#cloudIn').style.display='flex';$('#cPublic').checked=S.publish!==false;
+}
+async function onCloudLogin(){
+  if(cloudBusy)return;cloudBusy=true;
+  try{
+    const uid=cloudUser.id;
+    if(S.cloudUid!==uid){
+      const other=accounts.ids.find(id=>id!==accounts.cur&&load('sr_p_'+id,{}).cloudUid===uid);
+      if(other)switchProfile(other);
+      else if(!S.cloudUid){S.cloudUid=uid;save('sr_p_'+accounts.cur,S)}
+      else{const id='p'+Date.now().toString(36);save('sr_p_'+id,Object.assign({},PDEF,{name:(cloudUser.email||'Cycliste').split('@')[0],cloudUid:uid}));accounts.ids.push(id);save('sr_accounts',accounts);switchProfile(id)}
+    }
+    await cloudPull();await cloudPushRides();
+    renderProfiles();bindSettings();updateDiff();renderPlan();renderHistory();renderWorkoutList();renderCloud();updateFoot();
+  }catch(e){toast('Synchronisation impossible : '+e.message,8000)}finally{cloudBusy=false}
+}
+const PRIV_KEYS=['ftp','weight','bike','difficulty','plan','rProf','rMode','rAsc','start','startLL','end','publish'];
+async function cloudPull(){
+  const uid=cloudUser.id;
+  const{data:prof}=await sb.from('profiles').select('name').eq('id',uid).maybeSingle();
+  const{data:priv}=await sb.from('profile_private').select('data,updated_at').eq('id',uid).maybeSingle();
+  if(prof&&prof.name&&prof.name!=='Cycliste')S.name=prof.name;
+  if(priv&&priv.data&&Object.keys(priv.data).length){for(const k of PRIV_KEYS)if(k in priv.data)S[k]=priv.data[k]}
+  const{data:rides,error}=await sb.from('rides').select('id,ridden_at,duration_s,distance_m,ascent_m,avg_power,np,finish_s,ghost,workout,route_id,routes(name,data)').eq('user_id',uid).order('ridden_at',{ascending:false}).limit(15);
+  if(error)throw error;
+  S.history=S.history||[];
+  for(const x of (rides||[]).reverse()){
+    if(S.history.some(h=>h.cloudId===x.id)||!x.routes)continue;
+    S.history.push({date:Date.parse(x.ridden_at),by:S.name,route:Object.assign({},x.routes.data,{name:x.routes.name}),routeId:x.route_id,ghost:x.ghost,workout:x.workout,cloudId:x.id,
+      stats:{time:x.duration_s,dist:x.distance_m,asc:x.ascent_m,avgP:x.avg_power,np:x.np,finish:x.finish_s}});
+  }
+  S.history.sort((a,b)=>a.date-b.date);while(S.history.length>15)S.history.shift();
+  save('sr_p_'+accounts.cur,S);await cloudPushProfile();
+}
+async function cloudPushProfile(){
+  if(!cloudBound())return;const uid=cloudUser.id;const data={};for(const k of PRIV_KEYS)data[k]=S[k];
+  const r1=await sb.from('profiles').upsert({id:uid,name:String(S.name).slice(0,40)||'Cycliste'});
+  const r2=await sb.from('profile_private').upsert({id:uid,data,updated_at:new Date().toISOString()});
+  if(r1.error||r2.error)console.warn(r1.error||r2.error);
+}
+function schedulePush(){clearTimeout(pushT);pushT=setTimeout(()=>cloudPushProfile().catch(e=>console.warn(e)),2500)}
+async function uploadRide(h){
+  if(!cloudBound())throw new Error('non connecté');
+  const uid=cloudUser.id,rid=h.routeId||routeIdOf(h.route);h.routeId=rid;
+  const rr=await sb.from('routes').upsert({id:rid,name:String(h.route.name||'Parcours').slice(0,200),data:{p:h.route.p},distance_m:Math.round(expandLen(h.route)),ascent_m:Math.round(expandAsc(h.route)),created_by:uid},{onConflict:'id',ignoreDuplicates:true});
+  if(rr.error)throw rr.error;
+  const{data,error}=await sb.from('rides').insert({user_id:uid,route_id:rid,ridden_at:new Date(h.date).toISOString(),duration_s:h.stats.time,distance_m:h.stats.dist,ascent_m:h.stats.asc,avg_power:h.stats.avgP,np:h.stats.np,finish_s:h.stats.finish??null,ghost:h.ghost,workout:h.workout,public:S.publish!==false}).select('id').single();
+  if(error)throw error;
+  h.cloudId=data.id;save('sr_p_'+accounts.cur,S);return data.id;
+}
+function expandAsc(c){let a=0;for(let i=1;i<c.p.length;i++){const d=c.p[i][2]-c.p[i-1][2];if(d>0)a+=d}return a}
+function expandLen(c){let d=0;for(let i=1;i<c.p.length;i++)d+=hav({lat:c.p[i-1][0],lon:c.p[i-1][1]},{lat:c.p[i][0],lon:c.p[i][1]});return d}
+async function cloudPushRides(){for(const h of (S.history||[]))if(!h.cloudId){try{await uploadRide(h)}catch(e){console.warn(e);break}}}
+async function openChallengeLink(id){
+  if(!sb)return toast('Serveur indisponible : impossible d\'ouvrir ce défi');
+  const{data:x,error}=await sb.from('rides').select('id,ghost,workout,duration_s,finish_s,ridden_at,route_id,profiles(name),routes(name,data)').eq('id',id).maybeSingle();
+  if(error||!x||!x.routes)return toast('Défi introuvable (supprimé ou privé)',7000);
+  await loadChallenge({route:Object.assign({},x.routes.data,{name:x.routes.name}),routeId:x.route_id,ghost:x.ghost,workout:x.workout,by:x.profiles?.name||'Cycliste'},x.profiles?.name||'Cycliste');
+  if(!googleKey())toast('Défi chargé. Il faut une clé Google pour voir les rues (menu → Réglages).',8000);
+}
+async function renderLeaderboard(){
+  const v=$('#lbView');if(!sb)return;
+  if(!route||!route.cloudId){v.textContent='Chargez un parcours pour voir son classement.';return}
+  const{data,error}=await sb.from('rides').select('id,user_id,finish_s,avg_power,ridden_at,profiles(name)').eq('route_id',route.cloudId).eq('public',true).gt('finish_s',0).order('finish_s',{ascending:true}).limit(20);
+  if(error){v.textContent='Classement indisponible : '+error.message;return}
+  if(!data.length){v.textContent=`Personne n'a encore bouclé « ${route.name} ». Soyez le premier !`;return}
+  v.innerHTML=`<p style="margin:4px 0">${esc(route.name)}</p><table><tr><th>#</th><th>Cycliste</th><th>Temps</th><th>P moy</th><th>Date</th><th></th></tr>`+data.map((x,i)=>`<tr class="${cloudUser&&x.user_id===cloudUser.id?'lbme':''}"><td>${i+1}</td><td>${esc(x.profiles?.name||'Cycliste')}</td><td>${fmtTime(x.finish_s)}</td><td>${x.avg_power??'–'} W</td><td>${new Date(x.ridden_at).toLocaleDateString('fr-FR')}</td><td><button class="sm" data-lbr="${esc(x.id)}">⚔️ Défier</button></td></tr>`).join('')+'</table>';
+  v.querySelectorAll('[data-lbr]').forEach(b=>b.onclick=()=>openChallengeLink(b.dataset.lbr));
+}
+async function renderCommunity(){
+  const v=$('#commView');if(!sb)return;
+  const{data,error}=await sb.from('routes').select('id,name,distance_m,created_at,data,profiles(name)').order('created_at',{ascending:false}).limit(25);
+  if(error){v.textContent='Indisponible : '+error.message;return}
+  if(!data.length){v.textContent='Aucun parcours partagé pour l\'instant.';return}
+  v.innerHTML='<table><tr><th>Parcours</th><th>Distance</th><th>Par</th><th></th></tr>'+data.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.distance_m?fr(x.distance_m/1000)+' km':'–'}</td><td>${esc(x.profiles?.name||'–')}</td><td><button class="sm" data-cr="${i}">Charger</button></td></tr>`).join('')+'</table>';
+  v.querySelectorAll('[data-cr]').forEach(b=>b.onclick=async()=>{const x=data[+b.dataset.cr];try{await setRoute(expandRoute(Object.assign({},x.data,{name:x.name}),x.id));toast('Parcours chargé : '+x.name,5000)}catch(e){toast(e.message,8000)}});
+}
+$('#bCLogin').onclick=async()=>{const{error}=await sb.auth.signInWithPassword({email:$('#cEmail').value.trim(),password:$('#cPass').value});if(error)toast('Connexion impossible : '+error.message,7000);else toast('Connecté ✅')};
+$('#bCSignup').onclick=async()=>{const email=$('#cEmail').value.trim(),password=$('#cPass').value;if(password.length<8)return toast('Mot de passe : 8 caractères minimum');
+  const def=S.cloudUid?email.split('@')[0]:S.name;const name=(prompt('Votre pseudo (visible dans les classements) ?',def)||def).trim().slice(0,40)||'Cycliste';
+  const{data,error}=await sb.auth.signUp({email,password,options:{data:{name},emailRedirectTo:location.origin+location.pathname}});
+  if(error)return toast('Inscription impossible : '+error.message,8000);
+  toast(data.session?'Compte créé et connecté ✅':'Compte créé : confirmez via l\'e-mail reçu, puis connectez-vous.',9000)};
+$('#bCReset').onclick=async()=>{const email=$('#cEmail').value.trim();if(!email)return toast('Indiquez votre e-mail');const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});toast(error?error.message:'E-mail de réinitialisation envoyé',7000)};
+$('#bCLogout').onclick=async()=>{await sb.auth.signOut();toast('Déconnecté')};
+$('#bCSync').onclick=()=>onCloudLogin().then(()=>toast('Synchronisé ✅'));
+$('#cPublic').onchange=()=>{S.publish=$('#cPublic').checked;saveProfile()};
+$('#bLb').onclick=renderLeaderboard;$('#bComm').onclick=renderCommunity;
+
+/* ============ UI ============ */
+function openMenu(tab){$('#menu').classList.remove('hide');if(tab)selTab(tab)}
+function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync')renderStrava()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>selTab(b.dataset.t));
+function updateFoot(){const a=['👤 '+S.name];a.push(BT.connected?'✅ Home trainer':demo?'🎮 Démo':'❌ Home trainer');a.push(G?'✅ Google':'❌ Google');a.push(route?'✅ '+fr(route.total/1000)+' km':'❌ Parcours');a.push(workout?'💪 '+workout.name:'Sans séance');if(ghost)a.push('👻 '+ghost.name);$('#footInfo').textContent=a.join(' · ')}
+function bindSettings(){
+  const prof={sFtp:'ftp',sWeight:'weight',sBike:'bike',sDiff:'difficulty'};
+  for(const id in prof){const el=$('#'+id);el.value=S[prof[id]];el.onchange=()=>{S[prof[id]]=+el.value;saveProfile();updateDiff();renderWorkoutList()}}
+  $('#sKey').value=GS.apiKey;$('#sKey').placeholder=CFG.googleMapsKey?'Clé du site utilisée (facultatif : votre propre clé)':'AIza...';$('#sStep').value=GS.svStep;$('#sStep').onchange=()=>{GS.svStep=+$('#sStep').value;saveGlobal()};
+  $('#rStart').value=S.start||'';$('#rProf').value=S.rProf||'vallonne';
+  $('#rStart').onchange=()=>{S.start=$('#rStart').value;S.startLL=null;saveProfile()};
+  $('#rProf').onchange=()=>{S.rProf=$('#rProf').value;saveProfile();updateRouteForm()};
+  $('#rEnd').value=S.end||'';$('#rEnd').onchange=()=>{S.end=$('#rEnd').value;saveProfile()};
+  $('#rAsc').value=S.rAsc||600;$('#rAsc').onchange=()=>{S.rAsc=+$('#rAsc').value;saveProfile()};
+  document.querySelectorAll('input[name=rMode]').forEach(r=>r.checked=r.value===(S.rMode||'loop'));if(S.rMode==='ab')$('#rKm').value='';
+  updateRouteForm();
+  $('#voiceChk').checked=GS.voice;
+}
+function updateDiff(){$('#diffV').textContent=S.difficulty+'%';$('#sDiff').value=S.difficulty;BT.lastGrade=null}
+$('#voiceChk').onchange=()=>{GS.voice=$('#voiceChk').checked;saveGlobal();if(GS.voice)say('Annonces vocales activées')};
+$('#bDiffM').onclick=()=>{S.difficulty=clamp(S.difficulty-10,0,100);saveProfile();updateDiff()};
+$('#bDiffP').onclick=()=>{S.difficulty=clamp(S.difficulty+10,0,100);saveProfile();updateDiff()};
+$('#ergChk').onchange=()=>{BT.lastGrade=null;BT.lastErg=null};
+$('#bMenu').onclick=()=>openMenu();
+$('#bClose').onclick=()=>{$('#menu').classList.add('hide');drawProfileBg();drawProfile()};
+$('#bStart').onclick=startPause;
+$('#bStop').onclick=()=>{if(ride.rec.length)finishRide();else resetRide()};
+$('#bTrainer').onclick=connectTrainer;
+$('#bHr').onclick=connectHR;
+$('#bDemo').onclick=()=>{setDemo(!demo);toast(demo?'Mode démo : réglez la puissance avec le curseur ou les flèches ↑ ↓':'Mode démo désactivé')};
+$('#demoP').oninput=()=>$('#demoPV').textContent=$('#demoP').value+' W';
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(!$('#menu').classList.contains('hide'))return;
+  if(e.code==='Space'){e.preventDefault();startPause()}
+  if(demo&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const s=$('#demoP');s.value=clamp(+s.value+(e.key==='ArrowUp'?10:-10),0,500);s.oninput()}});
+$('#bKey').onclick=async()=>{GS.apiKey=$('#sKey').value.trim();saveGlobal();if(G){toast('Google Maps déjà chargé. Rechargez la page pour changer de clé.');return}if(await initMaps()){toast('Google Maps chargé ✅');updateFoot()}};
+$('#gpxFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const g=parseGPX(await f.text());const r=buildRoute(g.pts,g.name||f.name);
+    if(!r.hasEle){if(!G&&!(await initMaps()))throw new Error('Ce GPX n\'a pas d\'altitudes : une clé Google est nécessaire pour les obtenir');toast('Récupération des altitudes…');await fillElevation(r)}
+    await setRoute(r);toast('GPX chargé ✅')}catch(err){toast(err.message,8000)}};
+$('#chFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const c=JSON.parse(await f.text());if(c.type!=='streetride-challenge')throw new Error('Ce fichier n\'est pas un défi StreetRide');await loadChallenge(c)}catch(err){toast(err.message,8000)}e.target.value=''};
+$('#bGeo').onclick=()=>{navigator.geolocation.getCurrentPosition(p=>{S.startLL={lat:p.coords.latitude,lon:p.coords.longitude};S.start=`${S.startLL.lat.toFixed(5)}, ${S.startLL.lon.toFixed(5)}`;$('#rStart').value=S.start;saveProfile();toast('Position enregistrée comme départ')},e=>toast('Géolocalisation refusée : '+e.message))};
+const placeLabel=q=>/^\s*-?\d/.test(q)?'ma position':q.split(',')[0].trim();
+async function resolvePlace(q){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{lat:+m[1],lon:+m[2]}:await geocode(q)}
+// opts : {mode:'loop'|'ab', km, prof, asc}
+async function genFromUI(opts){
+  if(!G&&!(await initMaps()))throw new Error('Entrez d\'abord votre clé Google (Réglages)');
+  const q=$('#rStart').value.trim();if(!q)throw new Error('Indiquez un point de départ (onglet Parcours)');
+  let start=S.startLL;if(!start){start=await resolvePlace(q);S.startLL=start;saveProfile()}
+  const tg={km:opts.km||null,asc:opts.prof==='precis'?Math.max(0,+opts.asc||0):null,band:opts.prof==='precis'?null:(PROF[opts.prof]||PROF.vallonne)};
+  let list;
+  if(opts.mode==='ab'){
+    const qe=$('#rEnd').value.trim();if(!qe)throw new Error('Indiquez un point d\'arrivée');
+    const end=await resolvePlace(qe);
+    if(hav(start,end)<200)throw new Error('Départ et arrivée sont presque au même endroit : choisissez plutôt une boucle');
+    list=await generateAB(start,end,tg,placeLabel(q),placeLabel(qe));
+  }else{
+    if(!tg.km)throw new Error('Indiquez une distance pour la boucle');
+    list=await generateLoop(start,tg,placeLabel(q));
+  }
+  // dédoublonnage (variantes quasi identiques)
+  list.sort((a,b)=>a.score-b.score);
+  cands=list.filter((c,i)=>!list.slice(0,i).some(o=>Math.abs(o.total-c.total)/c.total<0.01&&Math.abs(o.asc-c.asc)<10));
+  if(!cands.length)throw new Error('Aucun itinéraire trouvé : essayez un autre départ ou une autre distance');
+  await setRoute(cands[0]);renderCands();
+  toast(`Parcours prêt : ${cands[0].name}${cands.length>1?` (${cands.length} propositions dans l'onglet Parcours)`:''}`,7000);
+}
+function readRouteForm(){return{mode:document.querySelector('input[name=rMode]:checked').value,km:+$('#rKm').value||null,prof:$('#rProf').value,asc:+$('#rAsc').value}}
+let loopKm=30;
+function updateRouteForm(){
+  const ab=document.querySelector('input[name=rMode]:checked').value==='ab';
+  $('#rEndBox').style.display=ab?'block':'none';
+  $('#rKmLbl').textContent=ab?'Distance (km, facultatif)':'Distance (km)';
+  $('#rKm').placeholder=ab?'au plus court':'';
+  $('#rAscBox').style.display=$('#rProf').value==='precis'?'block':'none';
+  $('#rHint').textContent=ab
+    ?'Sans distance : l\'itinéraire le plus direct, ses variantes Google et 2 variantes au hasard. Avec une distance plus longue que le trajet direct, l\'app ajoute un détour au hasard pour l\'atteindre. Le dénivelé sert à classer les propositions.'
+    :'L\'app sonde le relief autour du départ, oriente la boucle vers des zones plus ou moins vallonnées selon votre demande, teste 4 boucles et vous propose les meilleures selon la distance et le D+.';
+}
+document.querySelectorAll('input[name=rMode]').forEach(r=>r.onchange=()=>{const ab=r.value==='ab'&&r.checked;
+  if(ab){loopKm=+$('#rKm').value||loopKm;$('#rKm').value=''}else if(r.checked&&!$('#rKm').value)$('#rKm').value=loopKm;
+  S.rMode=document.querySelector('input[name=rMode]:checked').value;saveProfile();updateRouteForm()});
+$('#bGen').onclick=async()=>{const b=$('#bGen');b.disabled=true;try{await genFromUI(readRouteForm())}catch(e){toast(e.message,8000)}finally{b.disabled=false}};
+const expGpx=()=>{if(!route)return toast('Aucun parcours');download(fileSafe(route.name||'parcours')+'.gpx',routeToGPX(route),'application/gpx+xml')};
+$('#bExpGpx').onclick=expGpx;$('#bCorosGpx').onclick=expGpx;
+$('#bFree').onclick=()=>{workout=null;selKey=null;$('#wk').style.display='none';renderWorkoutList();updateFoot();toast('Sortie libre : pas de cible de puissance')};
+const stamp=()=>new Date(lastSummary.rec[0].t).toISOString().slice(0,16).replace(/[:T]/g,'-');
+$('#bTcx').onclick=()=>download(`StreetRide_${stamp()}.tcx`,toTCX(lastSummary.rec,lastSummary.name),'application/vnd.garmin.tcx+xml');
+$('#bFit').onclick=()=>download(`StreetRide_${stamp()}.fit`,new Blob([toFIT(lastSummary.rec,lastSummary.h.stats)],{type:'application/octet-stream'}));
+$('#bSumStrava').onclick=()=>{if(!S.strava){$('#summary').classList.add('hide');openMenu('tSync');return}stravaUpload()};
+$('#bSumCh').onclick=()=>exportChallenge(lastSummary.h);
+$('#bSumLink').onclick=()=>{if(lastSummary.h.cloudId)copyLink(lastSummary.h.cloudId);else toast(cloudBound()?'Envoi en cours, réessayez dans un instant':'Connectez-vous au compte en ligne pour partager par lien')};
+$('#bSumClose').onclick=()=>{$('#summary').classList.add('hide');resetRide();drawProfile()};
+const pg=$('#pGoal');for(const k in GOALS){const o=document.createElement('option');o.value=k;o.textContent=GOALS[k].label;pg.appendChild(o)}
+$('#bPlan').onclick=()=>makePlan(pg.value,clamp(+$('#pN').value,2,6),clamp(+$('#pW').value,2,12));
+window.addEventListener('resize',()=>{drawProfileBg();drawProfile()});
+window.addEventListener('beforeunload',e=>{if(ride.running||(ride.rec.length&&$('#summary').classList.contains('hide'))){e.preventDefault();e.returnValue=''}});
+
+bindSettings();updateDiff();renderProfiles();renderWorkoutList();renderPlan();renderHistory();renderStrava();updateFoot();
+if(googleKey())initMaps().then(ok=>{if(ok)updateFoot()});
+initCloud().finally(()=>stravaHandleRedirect());
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__SR={buildRoute,parseGPX,gradeAt:d=>gradeAt(d),setRoute,ride,buildWorkout,toTCX,toFIT,flatSpeed,makePlan,parseIBD,parseCPS,BT,routeToGPX,get route(){return route},get climbs(){return climbs},loadChallenge,challengeOf,get S(){return S},switchProfile,get lastSummary(){return lastSummary},get ghost(){return ghost},uploadRide,openChallengeLink,get sb(){return sb},get cloudUser(){return cloudUser},routeIdOf,renderLeaderboard};
+</script>
+</body>
+</html>
