@@ -948,7 +948,7 @@ const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','
 // Explique précisément pourquoi le Bluetooth n'est pas accessible, selon l'appareil et le navigateur
 function btUnavailableMsg(){
   const ua=navigator.userAgent,iOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(iOS)return 'Bluetooth impossible sur iPhone/iPad : Apple l\'interdit à tous les navigateurs (même Chrome). Utilisez un ordinateur (PC ou Mac) avec Chrome ou Edge, ou une tablette Android.';
+  if(iOS)return 'Sur iPhone/iPad, Safari et Chrome n\'ont pas le Bluetooth web (blocage Apple). Solution : installez l\'app gratuite « Bluefy – Web BLE Browser » (App Store) et ouvrez ce site dedans. Sinon : ordinateur (Chrome/Edge) ou tablette Android.';
   if(!window.isSecureContext)return 'Bluetooth bloqué car la page n\'est pas sécurisée : ouvrez le site en https:// (adresse github.io), pas en http:// ni en fichier.';
   if(navigator.brave)return 'Brave désactive le Bluetooth : tapez brave://flags dans la barre d\'adresse, activez « Web Bluetooth API », redémarrez Brave. Ou utilisez Chrome/Edge.';
   if(/Firefox\//.test(ua))return 'Firefox ne gère pas le Bluetooth web : ouvrez le site dans Google Chrome ou Microsoft Edge.';

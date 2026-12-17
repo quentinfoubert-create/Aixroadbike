@@ -24,7 +24,7 @@ Application web pour rouler sur son home trainer **dans les vraies rues**, avec 
 - **Strava** : envoi automatique de la sortie en « Vélo virtuel ». **Coros / Garmin** : export FIT. Export TCX et GPX.
 - **Installable** sur tablette ou téléphone Android (« Ajouter à l'écran d'accueil »).
 
-**Navigateurs** : Chrome ou Edge sur PC, Mac et Android. Sur iPhone et iPad, Apple bloque le Bluetooth dans le navigateur, donc l'app ne peut pas fonctionner.
+**Navigateurs** : Chrome ou Edge sur PC, Mac et Android. Sur iPhone et iPad, Safari et Chrome n'ont pas le Bluetooth web (blocage Apple) : utiliser l'app gratuite **Bluefy – Web BLE Browser** (App Store), qui l'ajoute.
 
 ---
 
