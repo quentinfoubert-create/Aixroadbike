@@ -945,8 +945,19 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
 /* ============ Bluetooth : FTMS (Van Rysel, Elite, Wahoo…) + Cycling Power ============ */
 const BT={dev:null,cp:null,mode:null,q:Promise.resolve(),power:0,cad:0,cadTs:0,ts:0,ftmsPowTs:0,hr:0,hrTs:0,lastGrade:null,lastGradeT:0,lastErg:null,lastErgT:0,connected:false,lastCr:null,warned:false};
 const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','Zumo','TUO','Tuo','JUSTO','Justo','AVANTI','Avanti','NOVO','Novo','QUBO','Qubo','Van Rysel','VANRYSEL','D100','D500','RCR','DOMYOS','KICKR','Tacx','TACX'];
+// Explique précisément pourquoi le Bluetooth n'est pas accessible, selon l'appareil et le navigateur
+function btUnavailableMsg(){
+  const ua=navigator.userAgent,iOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(iOS)return 'Bluetooth impossible sur iPhone/iPad : Apple l\'interdit à tous les navigateurs (même Chrome). Utilisez un ordinateur (PC ou Mac) avec Chrome ou Edge, ou une tablette Android.';
+  if(!window.isSecureContext)return 'Bluetooth bloqué car la page n\'est pas sécurisée : ouvrez le site en https:// (adresse github.io), pas en http:// ni en fichier.';
+  if(navigator.brave)return 'Brave désactive le Bluetooth : tapez brave://flags dans la barre d\'adresse, activez « Web Bluetooth API », redémarrez Brave. Ou utilisez Chrome/Edge.';
+  if(/Firefox\//.test(ua))return 'Firefox ne gère pas le Bluetooth web : ouvrez le site dans Google Chrome ou Microsoft Edge.';
+  if(/Safari\//.test(ua)&&!/Chrome\/|Chromium\/|Edg\//.test(ua))return 'Safari ne gère pas le Bluetooth web : ouvrez le site dans Google Chrome ou Microsoft Edge (gratuits, sur Mac aussi).';
+  if(/Linux/.test(ua)&&!/Android/.test(ua))return 'Sous Linux, activez chrome://flags/#enable-experimental-web-platform-features puis redémarrez Chrome.';
+  return 'Bluetooth web désactivé dans ce navigateur : utilisez Google Chrome ou Microsoft Edge à jour (PC, Mac ou Android).';
+}
 async function connectTrainer(){
-  if(!navigator.bluetooth){toast('Web Bluetooth indisponible : utilisez Chrome ou Edge sur PC, Mac ou Android.',8000);return}
+  if(!navigator.bluetooth){toast(btUnavailableMsg(),15000);return}
   try{
     const dev=await navigator.bluetooth.requestDevice({
       filters:[{services:[0x1826]},{services:[0x1818]},...TRAINER_PREFIX.map(p=>({namePrefix:p}))],
@@ -1025,7 +1036,7 @@ function sendErg(w){
   cpWrite([0x05,w&0xff,(w>>8)&0xff]);
 }
 async function connectHR(){
-  if(!navigator.bluetooth){toast('Web Bluetooth indisponible');return}
+  if(!navigator.bluetooth){toast(btUnavailableMsg(),15000);return}
   try{
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[0x180d]}]});
     const s=await dev.gatt.connect();const svc=await s.getPrimaryService(0x180d);const ch=await svc.getCharacteristic(0x2A37);
