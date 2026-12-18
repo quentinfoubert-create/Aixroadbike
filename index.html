@@ -24,6 +24,7 @@ input,select{background:#161a21;color:var(--fg);border:1px solid var(--line);bor
 input[type=number]{width:90px}
 label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
+.gsv{position:absolute;inset:0;transition:opacity .45s ease}
 #svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
 #svFallback b{color:var(--fg);font-size:22px}
 #pvCanvas,#pvFlat{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -456,7 +457,7 @@ const expandRoute=(c,id)=>{const r=buildRoute(c.p.map(a=>({lat:a[0],lon:a[1],ele
    Mode gratuit (par défaut, sans clé) : carte OpenStreetMap, itinéraires BRouter (repli OSRM),
    altitudes BRouter / Open-Meteo, lieux Nominatim (repli Base Adresse Nationale), photos Panoramax (+ Mapillary si jeton).
    Mode Google (facultatif, clé personnelle) : seulement les images Street View et la carte Google ; itinéraires et altitudes restent gratuits. */
-let G=null,pano=null,svService=null,LF=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null,mapsP=null;
+let G=null,svService=null,LF=null,miniMap=null,miniMarker=null,miniLine=null,ghostMarker=null,mapsP=null;
 async function getJSON(url,ms=25000){
   const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);
   try{const r=await fetch(url,{signal:c.signal});if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return await r.json()}
@@ -477,8 +478,7 @@ function loadMaps(key){
 async function initGoogle(){
   try{await loadMaps(googleKey())}catch(e){toast(e.message+' : mode gratuit utilisé.',6000);return false}
   G=google.maps;svService=new G.StreetViewService();
-  $('#sv').style.display='block';$('#svFallback').style.display='none';
-  pano=new G.StreetViewPanorama($('#sv'),{disableDefaultUI:true,linksControl:false,clickToGo:false,scrollwheel:false,showRoadLabels:false,motionTracking:false,addressControl:false,visible:true,pov:{heading:0,pitch:0}});
+  GSV.init();
   miniMap=new G.Map($('#minimap'),{zoom:13,center:{lat:45.566,lng:5.92},disableDefaultUI:true,mapTypeId:'terrain',gestureHandling:'cooperative'});
   return true;
 }
@@ -515,6 +515,7 @@ function showRouteOnMap(){
     const b=new G.LatLngBounds();route.pts.forEach((p,i)=>{if(i%10===0)b.extend({lat:p.lat,lng:p.lon})});miniMap.fitBounds(b);
     if(!miniMarker)miniMarker=new G.Marker({map:miniMap,zIndex:2,icon:{path:G.SymbolPath.CIRCLE,scale:7,fillColor:'#fff',fillOpacity:1,strokeColor:'#ff7a1a',strokeWeight:3}});
     if(!ghostMarker)ghostMarker=new G.Marker({map:miniMap,zIndex:1,visible:false,icon:{path:G.SymbolPath.CIRCLE,scale:6,fillColor:'#3fa9f5',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+    GSV.reset();
   }else{
     if(miniLine)miniLine.remove();
     miniLine=LF.polyline(pts.map(p=>[p.lat,p.lon]),{color:'#ff7a1a',weight:4,opacity:.9}).addTo(miniMap);
@@ -575,7 +576,14 @@ async function fillElevation(r){
 // --- Lieux ---
 async function geocode(q){
   try{const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&q='+encodeURIComponent(q),12000);if(j.length)return{lat:+j[0].lat,lon:+j[0].lon}}catch(e){console.warn('Nominatim',e)}
-  try{const j=await getJSON('https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q),12000);if(j.features&&j.features.length){const c=j.features[0].geometry.coordinates;return{lat:c[1],lon:c[0]}}}catch(e){console.warn('BAN',e)}
+  // Base Adresse Nationale : on compare avec la recherche « commune » (sinon « Chambéry » peut tomber sur une rue homonyme ailleurs en France)
+  try{
+    const u='https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q);
+    const [g,m]=await Promise.all([getJSON(u,12000).catch(()=>null),getJSON(u+'&type=municipality',12000).catch(()=>null)]);
+    const fg=g&&g.features&&g.features[0],fm=m&&m.features&&m.features[0];
+    const f=fm&&(!fg||fm.properties.score>=fg.properties.score-0.05)?fm:fg;
+    if(f){const c=f.geometry.coordinates;return{lat:c[1],lon:c[0]}}
+  }catch(e){console.warn('BAN',e)}
   throw new Error('Lieu introuvable : '+q+' (essayez « ville, pays » ou des coordonnées « 45.57, 5.92 »)');
 }
 // --- Itinéraires vélo ---
@@ -700,24 +708,69 @@ function updateRouteInfo(){
 }
 
 /* ============ Images de rue ============ */
-let svPending=false,svLastD=-1e9,svPanoId=null,svMiss=0;
-function updateSV(force){if(G)updateGoogleSV(force);else if(LF)PV.update(force)}
-function updateGoogleSV(force){
-  if(!pano||!route||svPending)return;
-  if(!force&&Math.abs(ride.dist-svLastD)<GS.svStep)return;
-  svPending=true;const d=ride.dist;const p=posAt(d);
-  svService.getPanorama({location:{lat:p.lat,lng:p.lon},radius:30,preference:G.StreetViewPreference.NEAREST,sources:[G.StreetViewSource.OUTDOOR]})
-   .then(({data})=>{
-     const loc=data.location.latLng;const from={lat:loc.lat(),lon:loc.lng()};
-     const ahead=posAt(Math.min(d+25,route.total));
-     let head=bearing(from,ahead);if(hav(from,ahead)<3)head=bearing(p,posAt(Math.min(d+40,route.total)));
-     if(data.location.pano!==svPanoId){svPanoId=data.location.pano;pano.setPano(svPanoId)}
-     pano.setPov({heading:head,pitch:clamp(gradeAt(d)*100*0.5,-6,8)});
-     svMiss=0;$('#noPano').style.display='none';
-   })
-   .catch(()=>{svMiss++;if(svMiss>2)$('#noPano').style.display='block'})
-   .finally(()=>{svPending=false;svLastD=d});
-}
+let svMiss=0,svLastD=-1e9;
+function updateSV(force){if(G)GSV.update(force);else if(LF)PV.update(force)}
+// Distance « visuelle » : extrapolée entre deux calculs physiques (5/s) pour un mouvement continu à 60 images/s
+function visDist(){if(!route)return 0;const x=ride.running?ride.v*Math.min(0.3,(performance.now()-lastTick)/1000):0;return Math.min(route.total,ride.dist+x)}
+function aheadHeading(from,d){const ah=posAt(Math.min(d+25,route.total));if(hav(from,ah)>4)return bearing(from,ah);const p=posAt(d);return d+25<=route.total?bearing(p,posAt(d+25)):bearing(posAt(Math.max(0,d-25)),p)}
+/* Google Street View, version fluide :
+   - 2 panoramas superposés : pendant qu'on regarde l'un, le suivant se charge en arrière-plan ;
+   - fondu enchaîné au moment où l'on atteint le point de vue suivant ;
+   - entre deux points de vue, zoom progressif (effet d'avancée) et rotation lissée vers la route. */
+const GSV={
+  P:[null,null],D:[null,null],act:0,cur:null,pend:null,req:false,lastReqD:-1e9,hd:null,pitch:0,lastF:0,
+  init(){
+    const host=$('#sv');host.style.display='block';$('#svFallback').style.display='none';
+    const o={disableDefaultUI:true,linksControl:false,clickToGo:false,scrollwheel:false,showRoadLabels:false,motionTracking:false,motionTrackingControl:false,addressControl:false,visible:true,pov:{heading:0,pitch:0},zoom:1};
+    for(let i=0;i<2;i++){const d=document.createElement('div');d.className='gsv';d.style.opacity=i?0:1;d.style.zIndex=i?0:1;host.appendChild(d);this.D[i]=d;this.P[i]=new G.StreetViewPanorama(d,o)}
+    const loop=()=>{requestAnimationFrame(loop);try{this.frame()}catch(e){console.warn(e)}};loop();
+  },
+  reset(){this.cur=null;this.pend=null;this.lastReqD=-1e9;this.hd=null},
+  look(){return clamp(ride.v*1.8,12,40)},
+  update(force){
+    if(!route||this.req)return;
+    const d=ride.dist;
+    if(!this.cur||Math.abs(d-this.cur.dAt)>80){this.request(d,true);return}
+    if(this.pend||(!force&&d-this.lastReqD<4))return;
+    this.request(d+this.look(),false);
+  },
+  request(dT,direct){
+    dT=Math.min(dT,route.total);this.req=true;this.lastReqD=ride.dist;const p=posAt(dT);
+    svService.getPanorama({location:{lat:p.lat,lng:p.lon},radius:35,preference:G.StreetViewPreference.NEAREST,sources:[G.StreetViewSource.OUTDOOR]})
+     .then(({data})=>{
+       svMiss=0;$('#noPano').style.display='none';
+       const id=data.location.pano,ll=data.location.latLng,loc={lat:ll.lat(),lon:ll.lng()};
+       if(!direct&&((this.cur&&id===this.cur.id)||(this.pend&&id===this.pend.id)))return;
+       // position du point de vue le long du parcours (projection sur la direction de la route)
+       const h=aheadHeading(p,dT)*Math.PI/180,kx=111320*Math.cos(p.lat*Math.PI/180);
+       const dAt=clamp(dT+(loc.lon-p.lon)*kx*Math.sin(h)+(loc.lat-p.lat)*110540*Math.cos(h),0,route.total);
+       const i=direct?this.act:1-this.act,P=this.P[i];
+       P.setPano(id);P.setPov({heading:aheadHeading(loc,dAt),pitch:this.pitch});P.setZoom(1);
+       const info={id,loc,dAt,i,t:performance.now()};
+       if(direct){this.cur=info;this.pend=null;this.hd=null}else if(dAt>this.cur.dAt+2)this.pend=info;
+     })
+     .catch(()=>{svMiss++;if(svMiss>2)$('#noPano').style.display='block'})
+     .finally(()=>{this.req=false});
+  },
+  swap(){
+    const n=this.pend,o=this.cur;this.pend=null;this.cur=n;this.act=n.i;
+    this.D[n.i].style.zIndex=1;this.D[o.i].style.zIndex=0;this.D[n.i].style.opacity=1;this.D[o.i].style.opacity=0;
+  },
+  frame(){
+    if(!this.cur||!route)return;
+    const now=performance.now();if(now-this.lastF<30)return;this.lastF=now;
+    const dv=visDist();
+    // on bascule sur le point de vue préchargé quand on l'atteint (en lui laissant 0,6 s pour afficher ses images)
+    if(this.pend&&dv>=this.pend.dAt-2&&now-this.pend.t>600)this.swap();
+    const c=this.cur,P=this.P[c.i];
+    const th=aheadHeading(c.loc,dv);if(this.hd==null)this.hd=th;else this.hd=(this.hd+angDelta(this.hd,th)*0.12+360)%360;
+    const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.08;
+    const span=this.pend?Math.max(6,this.pend.dAt-c.dAt):this.look();
+    const z=1+clamp((dv-c.dAt)/span,0,1.2)*0.5;
+    P.setPov({heading:this.hd,pitch:this.pitch});P.setZoom(z);
+    if(this.pend){const Q=this.P[this.pend.i];Q.setPov({heading:this.hd,pitch:this.pitch})}
+  }
+};
 const angDiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
 const angDelta=(from,to)=>((to-from)%360+540)%360-180;
 const mapillaryToken=()=>GS.mlyToken||CFG.mapillaryToken;
@@ -788,15 +841,24 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
   async fetchCell(k){
     const [i,j]=k.split('_').map(Number);const b=[j*this.CX,i*this.CY,(j+1)*this.CX,(i+1)*this.CY].map(x=>x.toFixed(5)).join(',');
     const out=[];let fails=0;
-    try{
-      const r=await getJSON(`https://api.panoramax.xyz/api/search?bbox=${b}&limit=200&sortby=-datetime`,20000);
-      for(const f of r.features||[]){
+    // Panoramax : catalogue central, et en secours les serveurs OpenStreetMap France et IGN interrogés directement
+    const parse=r=>{for(const f of (r&&r.features)||[]){
         const pr=f.properties||{},a=f.assets||{};const as=(GS.pxQ==='hd'&&a.hd)?a.hd:(a.sd||a.hd);
         if(!as||!f.geometry)continue;const fov=(pr['pers:interior_orientation']||{}).field_of_view;
         out.push({id:'px:'+f.id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],az:pr['view:azimuth']??null,pano:fov>=359,url:as.href,
           year:+String(pr.datetime||'').slice(0,4)||0,by:pr['geovisio:producer']||'',lic:pr.license||'',src:'Panoramax'});
-      }
-    }catch(e){console.warn('Panoramax',e);fails++}
+      }};
+    let ok=false;
+    if(!(this.metaDownUntil>Date.now())){
+      try{parse(await getJSON(`https://api.panoramax.xyz/api/search?bbox=${b}&limit=200&sortby=-datetime`,8000));ok=true}
+      catch(e){console.warn('Panoramax (catalogue)',e.message);this.metaDownUntil=Date.now()+5*60000}
+    }
+    if(!ok){
+      const rs=await Promise.all(['panoramax.openstreetmap.fr','panoramax.ign.fr'].map(h=>getJSON(`https://${h}/api/search?bbox=${b}&limit=200`,10000).catch(e=>{console.warn('Panoramax '+h,e.message);return null})));
+      rs.forEach(parse);ok=rs.some(r=>r);
+      const seen=new Set();for(let i=out.length-1;i>=0;i--){if(seen.has(out[i].id))out.splice(i,1);else seen.add(out[i].id)}
+    }
+    if(!ok)fails++;
     const tok=mapillaryToken();
     if(tok)try{
       const r=await getJSON(`https://graph.mapillary.com/images?access_token=${encodeURIComponent(tok)}&fields=id,thumb_2048_url,computed_compass_angle,compass_angle,computed_geometry,geometry,is_pano,captured_at,creator&bbox=${b}&limit=200`,20000);
@@ -845,11 +907,20 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     if(this.missFrom!=null){this.missFrom=null;$('#noPano').style.display='none'}
     if(this.cur&&best.id===this.cur.id){this.setBigMap(false);return}
     if(!this.loading)this.load(best);
+    // préchargement des photos qui arrivent, pour qu'elles s'affichent sans attente
+    for(const k of [25,50]){const nx=this.pick(Math.min(d+k,route.total));if(nx&&nx!==best)this.img(nx)}
+  },
+  img(pic){
+    if(!this.pre)this.pre=new Map();
+    let pr=this.pre.get(pic.url);
+    if(!pr){const im=new Image();im.crossOrigin='anonymous';im.src=pic.url;pr=im.decode().then(()=>im);pr.catch(()=>{});this.pre.set(pic.url,pr);
+      if(this.pre.size>10)this.pre.delete(this.pre.keys().next().value)}
+    return pr;
   },
   async load(pic){
     const gen=this.gen;this.loading=pic;
     try{
-      const img=new Image();img.crossOrigin='anonymous';img.src=pic.url;await img.decode();
+      const img=await this.img(pic);
       if(gen!==this.gen)return;
       this.show(pic,img);this.setBigMap(false);
     }catch(e){console.warn('Photo illisible',pic.url);this.bad.add(pic.id)}
@@ -873,7 +944,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     this.dirty=true;
   },
   headingFor(pic){
-    const d=ride.dist,ah=posAt(Math.min(d+25,route.total));
+    const d=visDist(),ah=posAt(Math.min(d+25,route.total));
     if(hav(pic,ah)>6)return bearing(pic,ah);
     const p=posAt(d);return d+25<=route.total?bearing(p,posAt(d+25)):bearing(posAt(Math.max(0,d-25)),p);
   },
@@ -892,22 +963,23 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     if(!this.gl){if(ride.running&&this.cur&&Math.random()<0.1)this.flatPos();return}
     if(!this.L[0]||!route)return;
     const gl=this.gl,now=performance.now();let mixv=0;
-    if(this.L[1]){mixv=clamp((now-this.fadeT0)/600,0,1);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=ride.dist}}
+    if(this.L[1]){mixv=clamp((now-this.fadeT0)/450,0,1);mixv=mixv*mixv*(3-2*mixv);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=visDist()}}
     if(!this.L[1]&&!this.dirty&&!ride.running)return;
+    if(!this.L[1]&&!this.dirty&&now-(this.lastF||0)<15)return;this.lastF=now;
     this.dirty=false;
     const dpr=Math.min(devicePixelRatio||1,1.5),W=Math.round(this.cv.clientWidth*dpr),H=Math.round(this.cv.clientHeight*dpr);
     if(!W||!H)return;
     if(this.cv.width!==W||this.cv.height!==H){this.cv.width=W;this.cv.height=H}
     gl.viewport(0,0,W,H);
-    const tp=route.hasEle?clamp(gradeAt(ride.dist)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.05;
+    const dv=visDist();const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.05;
     const set=(i,l,zoom)=>{
       if(!l){gl.uniform4f(this.u['a'+i],0,0,1,1);return}
       gl.activeTexture(i?gl.TEXTURE1:gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,l.tex);
       let yaw=0;
-      if(l.pic.pano){const th=this.headingFor(l.pic);if(l.hd==null)l.hd=th;else l.hd+=angDelta(l.hd,th)*0.08;yaw=angDelta(l.pic.az||0,l.hd)*Math.PI/180}
+      if(l.pic.pano){const th=this.headingFor(l.pic);if(l.hd==null)l.hd=th;else l.hd+=angDelta(l.hd,th)*0.1;yaw=angDelta(l.pic.az||0,l.hd)*Math.PI/180}
       gl.uniform4f(this.u['a'+i],l.pic.pano?1:2,yaw,l.asp,zoom);
     };
-    set(0,this.L[0],1+clamp((ride.dist-this.dSwitch)/45,0,0.3));
+    set(0,this.L[0],1+clamp((dv-this.dSwitch)/35,0,0.35));
     set(1,this.L[1],1);
     gl.uniform1f(this.u.mixv,mixv);gl.uniform1f(this.u.asp,W/H);gl.uniform1f(this.u.pitch,this.pitch*Math.PI/180);
     gl.drawArrays(gl.TRIANGLES,0,6);
