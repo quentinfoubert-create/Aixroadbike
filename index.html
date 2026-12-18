@@ -24,7 +24,7 @@ input,select{background:#161a21;color:var(--fg);border:1px solid var(--line);bor
 input[type=number]{width:90px}
 label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
-.gsv{position:absolute;inset:0;transition:opacity .45s ease}
+.gsv{position:absolute;inset:0;transition:opacity .45s ease-in-out;will-change:transform,opacity;transform-origin:50% 48%}
 #svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
 #svFallback b{color:var(--fg);font-size:22px}
 #pvCanvas,#pvFlat{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -166,6 +166,8 @@ th{color:var(--mut);font-weight:600;font-size:12.5px}
 @media (max-width:1400px){#bar{gap:7px}#bar button{padding:8px 11px}#bar #bStart{min-width:118px}#demoP{width:90px!important}#status{max-width:170px}#trName{max-width:90px}}
 @media (max-width:1100px){#bar .lblDiff,#status .lblHr{display:none}}
 #minimap,#climb{bottom:170px}
+body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap,body.lite #bar,body.lite #toast,body.lite #noPano,body.lite #pvAttr{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background:rgba(12,14,19,.78)}
 </style>
 </head>
 <body>
@@ -815,7 +817,7 @@ const GSV={
        const h=aheadHeading(p,dT)*Math.PI/180,kx=111320*Math.cos(p.lat*Math.PI/180);
        const dAt=clamp(dT+(loc.lon-p.lon)*kx*Math.sin(h)+(loc.lat-p.lat)*110540*Math.cos(h),0,route.total);
        const i=direct?this.act:1-this.act,P=this.P[i];
-       P.setPano(id);P.setPov({heading:aheadHeading(loc,dAt),pitch:this.pitch});P.setZoom(1);
+       P.setPano(id);P.setPov({heading:this.hd??aheadHeading(loc,dAt),pitch:this.pitch});
        const info={id,loc,dAt,i,t:performance.now()};
        if(direct){this.cur=info;this.pend=null;this.hd=null}else if(dAt>this.cur.dAt+2)this.pend=info;
      })
@@ -824,21 +826,32 @@ const GSV={
   },
   swap(){
     const n=this.pend,o=this.cur;this.pend=null;this.cur=n;this.act=n.i;
+    // fondu d'autant plus long que les points de vue sont espacés dans le temps (vitesse lente = fondu long)
+    const dur=Math.round(clamp((n.dAt-o.dAt)/Math.max(ride.v,2)*1000*0.55,250,900));
+    for(const d of this.D)d.style.transition=`opacity ${dur}ms ease-in-out`;
+    this.D[n.i].style.transform='scale(1)';
     this.D[n.i].style.zIndex=1;this.D[o.i].style.zIndex=0;this.D[n.i].style.opacity=1;this.D[o.i].style.opacity=0;
+    this.oldI=o.i;this.oldSc=this.curSc||1;this.oldRate=this.curRate||0.01;this.swapD=visDist();
   },
   frame(){
     if(!this.cur||!route)return;
-    const now=performance.now();if(now-this.lastF<30)return;this.lastF=now;
+    const now=performance.now();
     const dv=visDist();
     // on bascule sur le point de vue préchargé quand on l'atteint (en lui laissant 0,6 s pour afficher ses images)
     if(this.pend&&dv>=this.pend.dAt-2&&now-this.pend.t>600)this.swap();
     const c=this.cur,P=this.P[c.i];
     const th=aheadHeading(c.loc,dv);if(this.hd==null)this.hd=th;else this.hd=(this.hd+angDelta(this.hd,th)*0.12+360)%360;
     const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.08;
-    const span=this.pend?Math.max(6,this.pend.dAt-c.dAt):this.look();
-    const z=1+clamp((dv-c.dAt)/span,0,1.2)*0.5;
-    P.setPov({heading:this.hd,pitch:this.pitch});P.setZoom(z);
-    if(this.pend){const Q=this.P[this.pend.i];Q.setPov({heading:this.hd,pitch:this.pitch})}
+    // effet d'avancée : agrandissement progressif calculé par la carte graphique (aucun recalcul côté Google)
+    const gap=this.pend?Math.max(5,this.pend.dAt-c.dAt):Math.max(8,this.look());
+    const sc=1+clamp((dv-c.dAt)/gap,0,1.6)*0.28;this.curSc=sc;this.curRate=0.28/gap;this.D[c.i].style.transform=`scale(${sc.toFixed(4)})`;
+    if(this.oldI!=null&&this.oldI!==c.i)this.D[this.oldI].style.transform=`scale(${Math.min(1.8,this.oldSc+Math.max(0,dv-this.swapD)*this.oldRate).toFixed(4)})`;
+    // orientation : envoyée à Google au plus 20 fois par seconde, seulement si elle change
+    if(now-this.lastF>=50&&(Math.abs(angDelta(this.lastH??-999,this.hd))>0.08||Math.abs((this.lastP??-99)-this.pitch)>0.05)){
+      this.lastF=now;this.lastH=this.hd;this.lastP=this.pitch;
+      P.setPov({heading:this.hd,pitch:this.pitch});
+      if(this.pend)this.P[this.pend.i].setPov({heading:this.hd,pitch:this.pitch});
+    }
   }
 };
 const angDiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
@@ -1010,7 +1023,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
     const layer={tex:t,pic,asp:img.naturalWidth/img.naturalHeight,hd:null};
     if(this.L[1]){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null}
-    if(!this.L[0]){this.L[0]=layer;this.dSwitch=ride.dist}else{this.L[1]=layer;this.fadeT0=performance.now()}
+    if(!this.L[0]){this.L[0]=layer;this.dSwitch=ride.dist}else{this.L[1]=layer;this.fadeT0=performance.now();this.fadeDur=clamp(GS.svStep/Math.max(ride.v,2)*1000*0.6,250,900)}
     this.dirty=true;
   },
   headingFor(pic){
@@ -1033,7 +1046,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     if(!this.gl){if(ride.running&&this.cur&&Math.random()<0.1)this.flatPos();return}
     if(!this.L[0]||!route)return;
     const gl=this.gl,now=performance.now();let mixv=0;
-    if(this.L[1]){mixv=clamp((now-this.fadeT0)/450,0,1);mixv=mixv*mixv*(3-2*mixv);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=visDist()}}
+    if(this.L[1]){mixv=clamp((now-this.fadeT0)/(this.fadeDur||450),0,1);mixv=mixv*mixv*(3-2*mixv);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=visDist()}}
     if(!this.L[1]&&!this.dirty&&!ride.running)return;
     if(!this.L[1]&&!this.dirty&&now-(this.lastF||0)<15)return;this.lastF=now;
     this.dirty=false;
@@ -1468,6 +1481,11 @@ function updateHUD(){
   if(miniMarker&&route&&now-mapT>1000){mapT=now;mapSetPos(posAt(ride.dist),!G&&(ride.running||PV.big))}
 }
 setInterval(tick,200);
+// Fluidité : mesure des images/s ; si l'appareil peine (< 40 i/s pendant une sortie), on allège l'habillage (pas de flou translucide)
+(()=>{let n=0,t0=performance.now(),low=0;const f=()=>{n++;const now=performance.now();
+  if(now-t0>=2000){const fps=n*1000/(now-t0);n=0;t0=now;window.__fps=Math.round(fps);
+    if(ride.running&&!document.hidden){low=fps<40?low+1:0;if(low>=2&&!document.body.classList.contains('lite')){document.body.classList.add('lite');console.info('Mode allégé activé ('+Math.round(fps)+' i/s)')}}}
+  requestAnimationFrame(f)};requestAnimationFrame(f)})();
 
 async function startPause(){
   if(!route){toast('Choisissez d\'abord un parcours (menu → Parcours ou Séances)');openMenu('tRoute');return}
