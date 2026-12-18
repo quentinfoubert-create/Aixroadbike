@@ -197,6 +197,8 @@ body:not(.cloud) .cloudOnly{display:none!important}
         <button id="bHr">❤️ Ceinture cardio</button>
         <button id="bDemo">🎮 Mode démo</button>
       </div>
+      <div class="row" style="margin-top:6px"><div><label>Pilotage de la résistance</label><select id="sCtrl">
+        <option value="auto">Automatique</option><option value="sim">Simulation de pente (Van Rysel, Elite, Wahoo…)</option><option value="res">Niveau de résistance (Domyos, vélos d'appartement…)</option><option value="ergOnly">Puissance cible seulement (ERG)</option></select></div></div>
       <div id="trDiag" class="hint" style="margin-top:6px"></div>
       <p class="hint">Avec Chrome ou Edge sur PC, Mac ou Android. Compatible avec les home trainers <b>Bluetooth FTMS</b> : Decathlon Van Rysel (D100, D500, RCR) et <b>Elite</b> (Suito, Direto, Zumo, Tuo, Justo, Avanti, Novo/Qubo Smart récents), Wahoo, Tacx, JetBlack, Saris…
       Pour un modèle qui ne transmet que la puissance (Bluetooth « Cycling Power »), l'app affiche les données mais ne peut pas régler la résistance. Fermez les autres apps (Zwift, My E-Training…) avant de connecter.</p>
@@ -357,7 +359,7 @@ function routeIdOf(c){const str=JSON.stringify(c.p);let h1=0x811c9dc5,h2=0x01000
 let sb=null,cloudUser=null,pushT=null,cloudBusy=false;
 function cloudBound(){return !!(sb&&cloudUser&&S.cloudUid===cloudUser.id)}
 /* ============ Comptes ============ */
-const GS=Object.assign({apiKey:'',svStep:10,pxQ:'sd',mlyToken:'',stravaId:'',stravaSecret:'',voice:true},load('sr_global',{}));
+const GS=Object.assign({trCtrl:'auto',apiKey:'',svStep:10,pxQ:'sd',mlyToken:'',stravaId:'',stravaSecret:'',voice:true},load('sr_global',{}));
 const googleKey=()=>GS.apiKey||CFG.googleMapsKey;
 const PDEF={name:'Moi',ftp:200,weight:75,bike:9,difficulty:50,crr:0.004,cda:0.32,start:'',startLL:null,rProf:'vallonne',rMode:'loop',end:'',rAsc:600,cloudUid:null,publish:true,plan:null,history:[],strava:null};
 let accounts=load('sr_accounts',null);
@@ -990,7 +992,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
 
 /* ============ Bluetooth : FTMS (Van Rysel, Elite, Wahoo…) + Cycling Power ============ */
 const BT={dev:null,cp:null,mode:null,q:Promise.resolve(),power:0,cad:0,cadTs:0,ts:0,ftmsPowTs:0,hr:0,hrTs:0,lastGrade:null,lastGradeT:0,lastErg:null,lastErgT:0,connected:false,lastCr:null,warned:false};
-const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','Zumo','TUO','Tuo','JUSTO','Justo','AVANTI','Avanti','NOVO','Novo','QUBO','Qubo','Van Rysel','VANRYSEL','D100','D500','RCR','DOMYOS','KICKR','Tacx','TACX'];
+const TRAINER_PREFIX=['Elite','ELITE','SUITO','Suito','DIRETO','Direto','ZUMO','Zumo','TUO','Tuo','JUSTO','Justo','AVANTI','Avanti','NOVO','Novo','QUBO','Qubo','Van Rysel','VANRYSEL','D100','D500','RCR','DOMYOS','Domyos','KICKR','Tacx','TACX'];
 // UUID Bluetooth au format complet : accepté par tous les navigateurs (Chrome, Edge, Bluefy sur iPad…)
 const U=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb';
 const errTxt=e=>!e?'erreur inconnue':typeof e==='string'?e:(e.message||e.name||(()=>{try{return JSON.stringify(e)}catch(_){return String(e)}})()||String(e));
@@ -1034,7 +1036,9 @@ async function setupTrainer(dev){
     BT.tgt=null;BT.rMin=0;BT.rMax=null;
     try{const fc=await svc.getCharacteristic(U(0x2ACC));const v=await fc.readValue();BT.tgt=v.getUint32(4,true)}catch(e){}
     try{const rc=await svc.getCharacteristic(U(0x2AD6));const v=await rc.readValue();BT.rMin=v.getInt16(0,true)/10;BT.rMax=v.getInt16(2,true)/10}catch(e){}
-    BT.ctrl=BT.tgt==null||(BT.tgt&(1<<13))?'sim':(BT.tgt&(1<<2))?'res':(BT.tgt&(1<<3))?'ergOnly':'none';
+    BT.acks=0;BT.simNoAck=0;BT.name=dev.name||'';
+    const domyos=/domyos/i.test(BT.name);
+    BT.ctrl=GS.trCtrl!=='auto'?GS.trCtrl:(domyos&&(BT.tgt==null||(BT.tgt&(1<<2))))?'res':BT.tgt==null||(BT.tgt&(1<<13))?'sim':(BT.tgt&(1<<2))?'res':(BT.tgt&(1<<3))?'ergOnly':'none';
     await cpWrite([0x00]);await cpWrite([0x07]);
     // certains modèles (dont des Elite) transmettent la puissance via Cycling Power plutôt que dans Indoor Bike Data
     try{const cps=await server.getPrimaryService(U(0x1818));const m=await cps.getCharacteristic(U(0x2A63));m.addEventListener('characteristicvaluechanged',e=>{if(performance.now()-BT.ftmsPowTs>3000)parseCPS(e.target.value)});await m.startNotifications()}catch(e){}
@@ -1054,7 +1058,7 @@ const CP_RES={1:'acceptée',2:'non gérée par ce modèle',3:'valeur refusée',4
 const CP_OP={0:'prise de contrôle',7:'démarrage',0x11:'pente',4:'niveau de résistance',5:'puissance cible (ERG)'};
 function onCP(dv){
   if(dv.getUint8(0)!==0x80)return;const op=dv.getUint8(1),r=dv.getUint8(2);
-  BT.cpLast={op,r,t:Date.now()};if(r===1)BT.cpErr=null;
+  BT.cpLast={op,r,t:Date.now()};BT.acks=(BT.acks||0)+1;if(op===0x11)BT.simNoAck=0;if(r===1)BT.cpErr=null;
   if(r===5)cpWrite([0x00]);
   else if(r!==1){
     console.warn('FTMS opcode',op,'résultat',r);
@@ -1068,17 +1072,20 @@ function renderTrDiag(){
   const el=$('#trDiag');if(!el)return;
   if(!BT.connected){el.textContent='';return}
   if(BT.mode!=='ftms'){el.textContent='⚠️ Connecté en « puissance seule » (Cycling Power) : ce modèle ne laisse pas l\'app régler la résistance.';return}
-  const cap={sim:'simulation de pente',res:'niveau de résistance (secours)',ergOnly:'puissance cible (ERG) seulement',none:'aucune commande annoncée'}[BT.ctrl]||'?';
-  let t='Pilotage : '+cap+'.';
+  const cap={sim:'simulation de pente',res:'niveau de résistance',ergOnly:'puissance cible (ERG) seulement',none:'aucune commande annoncée'}[BT.ctrl]||'?';
+  let t=`${BT.name||'Home trainer'} · pilotage : ${cap}${GS.trCtrl==='auto'?' (choisi automatiquement)':''}.`;
+  if(BT.tgt!=null)t+=` Le home trainer annonce : ${[(BT.tgt&(1<<13))&&'pente',(BT.tgt&(1<<2))&&'niveau de résistance',(BT.tgt&(1<<3))&&'puissance cible'].filter(Boolean).join(', ')||'aucune commande'}${BT.rMax!=null?` (résistance ${BT.rMin} à ${BT.rMax})`:''}.`;
+  else t+=' Capacités non annoncées.';
+  if(!BT.acks)t+=' ⚠️ Aucune réponse du home trainer aux commandes pour l\'instant.';
   if(BT.cpLast)t+=` Dernière commande (${CP_OP[BT.cpLast.op]||'0x'+BT.cpLast.op.toString(16)}) : ${BT.cpLast.r===1?'✅ ':'❌ '}${CP_RES[BT.cpLast.r]||'code '+BT.cpLast.r}.`;
   if(BT.cpErr)t+=' ❌ Erreur d\'envoi : '+BT.cpErr;
   el.textContent=t;
 }
 // Secours : convertit la pente en niveau de résistance dans la plage annoncée par le home trainer
 function sendRes(gPct){
-  const lo=BT.rMin||0,hi=BT.rMax&&BT.rMax>lo?BT.rMax:100;
+  const ok=BT.rMax!=null&&BT.rMax>BT.rMin;const lo=ok?BT.rMin:1,hi=ok?BT.rMax:32; // 32 niveaux : cas des vélos Domyos
   const lvl=lo+(hi-lo)*clamp((gPct+4)/16,0,1);const raw=Math.round(lvl*10);
-  cpWrite(raw<=255?[0x04,raw]:[0x04,raw&0xff,(raw>>8)&0xff]);
+  cpWrite([0x04,raw&0xff,(raw>>8)&0xff]);BT.lastResLvl=Math.round(lvl*10)/10;
 }
 // Test : 8 % pendant 6 s, quelle que soit la sortie en cours
 function testResistance(){
@@ -1086,9 +1093,10 @@ function testResistance(){
   if(BT.mode!=='ftms'){renderTrDiag();toast('Ce home trainer est connecté en « puissance seule » : sa résistance n\'est pas pilotable par une app.',9000);return}
   cpWrite([0x00]);BT.lastGradeT=-1e9;BT.lastGrade=null;BT.lastErgT=-1e9;BT.lastErg=null;
   if(BT.ctrl==='ergOnly')sendErg(Math.round(S.ftp*0.9));else sendGrade(8);
-  toast(BT.ctrl==='ergOnly'?`Test : puissance imposée à ${Math.round(S.ftp*0.9)} W pendant 6 s. Pédalez : ça doit durcir nettement.`:'Test : pente de 8 % pendant 6 s. Pédalez : ça doit durcir nettement.',7000);
+  const lab={sim:'simulation de pente',res:'niveau de résistance',ergOnly:'puissance cible'}[BT.ctrl]||BT.ctrl;
+  toast(BT.ctrl==='ergOnly'?`Test (${lab}) : puissance imposée à ${Math.round(S.ftp*0.9)} W pendant 6 s. Pédalez : ça doit durcir nettement.`:`Test (${lab}) : équivalent d'une pente de 8 % pendant 6 s. Pédalez : ça doit durcir nettement.`,7000);
   setTimeout(()=>{BT.lastGradeT=-1e9;BT.lastGrade=null;BT.lastErgT=-1e9;BT.lastErg=null;if(BT.ctrl==='ergOnly')sendErg(Math.round(S.ftp*0.5));else sendGrade(0);renderTrDiag();
-    toast(BT.cpLast&&BT.cpLast.r===1?'Fin du test. La commande a été acceptée par le home trainer ✅':'Fin du test. Regardez le diagnostic dans Menu → Réglages, sous les boutons de connexion.',8000)},6000);
+    toast(BT.cpLast&&BT.cpLast.r===1?'Fin du test : commande acceptée ✅. Si rien n\'a durci, essayez un autre « Pilotage de la résistance » dans Réglages.':'Fin du test. Si rien n\'a durci, changez « Pilotage de la résistance » dans Réglages et refaites le test.',9000)},6000);
 }
 function parseIBD(dv){
   let o=0;const f=dv.getUint16(o,true);o+=2;
@@ -1117,6 +1125,7 @@ function sendGrade(gPct){
   if(now-BT.lastGradeT<900)return;
   BT.lastGrade=gPct;BT.lastGradeT=now;BT.lastErg=null;
   if(BT.ctrl==='res')return sendRes(gPct);
+  if(BT.ctrl==='sim'&&GS.trCtrl==='auto'){BT.simNoAck=(BT.simNoAck||0)+1;if(BT.simNoAck>=3&&!BT.acks){BT.ctrl='res';renderTrDiag();toast('Le home trainer ne répond pas à la simulation de pente : passage en « niveau de résistance ».',8000);return sendRes(gPct)}}
   if(BT.ctrl==='ergOnly'||BT.ctrl==='none')return;
   const v=Math.round(clamp(gPct,-15,20)*100);const crr=Math.round(S.crr*10000);const cw=Math.round(0.5*1.2*S.cda*100);
   cpWrite([0x11,0,0,v&0xff,(v>>8)&0xff,crr&0xff,cw&0xff]);
@@ -1653,6 +1662,7 @@ $('#bStart').onclick=startPause;
 $('#bStop').onclick=()=>{if(ride.rec.length)finishRide();else resetRide()};
 $('#bTrainer').onclick=connectTrainer;
 $('#bTrTest').onclick=testResistance;
+$('#sCtrl').value=GS.trCtrl;$('#sCtrl').onchange=()=>{GS.trCtrl=$('#sCtrl').value;saveGlobal();if(BT.connected&&BT.mode==='ftms'){BT.ctrl=GS.trCtrl==='auto'?'sim':GS.trCtrl;BT.lastGrade=null;BT.lastErg=null;BT.simNoAck=0}renderTrDiag();toast('Mode de pilotage enregistré. Cliquez sur « Tester la résistance ».')};
 $('#bHr').onclick=connectHR;
 $('#bDemo').onclick=()=>{setDemo(!demo);toast(demo?'Mode démo : réglez la puissance avec le curseur ou les flèches ↑ ↓':'Mode démo désactivé')};
 $('#demoP').oninput=()=>$('#demoPV').textContent=$('#demoP').value+' W';
