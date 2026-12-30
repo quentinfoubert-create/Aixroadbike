@@ -394,8 +394,8 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
         <button id="bStravaRoutes" class="sm">Mes itinéraires Strava</button>
       </div>
       <div id="stravaRoutes" style="margin-top:8px"></div>
-      <details style="margin-top:10px"><summary class="hint">Configuration (une seule fois)</summary>
-        <p class="hint" id="stravaCfgHint">Sur le site hébergé, la connexion Strava est déjà configurée : cliquez simplement sur « Se connecter avec Strava ». Les champs ci-dessous ne servent que si vous utilisez votre propre application Strava (strava.com/settings/api, domaine de retour = celui du site ou <code>localhost</code>).</p>
+      <details id="stCfg" style="margin-top:10px"><summary class="hint">Configuration (une seule fois)</summary>
+        <p class="hint" id="stravaCfgHint">1. Sur <b>strava.com/settings/api</b>, créez une application : nom libre (ex. StreetRide), catégorie « Training », site web et <b>domaine de rappel</b> = <code>quentinfoubert-create.github.io</code> (sans https ni /).<br>2. Copiez ici le <b>Client ID</b> (un nombre) et le <b>Client Secret</b>, puis « Enregistrer ».<br>3. Cliquez sur « Se connecter avec Strava ». Sur la page Strava, vous pouvez choisir « Continuer avec Google ».<br>Ces deux valeurs restent sur cet appareil. Une application Strava nouvellement créée n'accepte qu'un seul compte : le vôtre.</p>
         <div class="row"><div><label>Client ID</label><input id="stId"></div><div><label>Client Secret</label><input id="stSecret" type="password" style="width:300px"></div><button id="bStSave" class="sm">Enregistrer</button></div>
       </details>
     </div>
@@ -1688,7 +1688,7 @@ function toFIT(rec,stats){
 /* ============ Strava ============ */
 const STRAVA='https://www.strava.com';
 function renderStrava(){
-  $('#stId').value=GS.stravaId;$('#stSecret').value=GS.stravaSecret;
+  $('#stId').value=GS.stravaId;$('#stSecret').value=GS.stravaSecret;if(!stravaId())$('#stCfg').open=true;
   const st=S.strava;
   $('#stravaState').innerHTML=st?`<span class="ok">✅ Connecté</span> pour <b>${esc(S.name)}</b>${st.athlete?` (compte Strava : ${esc(st.athlete)})`:''}.`:`<span class="ko">Non connecté</span> pour <b>${esc(S.name)}</b>.`+(location.protocol==='file:'?' ⚠️ L\'app est ouverte en file:// : Strava exige une adresse http://localhost ou https.':'')+(!stravaId()?' Faites d\'abord la configuration ci-dessous.':'');
 }
