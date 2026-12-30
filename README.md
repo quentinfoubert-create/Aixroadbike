@@ -27,6 +27,7 @@ Application web pour rouler sur son home trainer **dans les vraies rues**, avec 
 - **Rendu vidéo continu** : chaque photo avance avec vous (zoom calé sur le vrai déplacement) et se fond dans la suivante au fil des mètres, en photos libres comme en Street View.
 - **Photo souvenir** : une vraie photo du parcours avec les chiffres de la sortie, à ajouter à l’activité Strava (l’API Strava ne permet pas d’ajouter des photos automatiquement).
 - **Séances intervals.icu** : l’app demande le point de départ, crée une boucle de la bonne durée, et propose de prolonger en sortie libre à la fin.
+- **ERG logiciel** : pour les home trainers pilotés seulement par niveau de résistance (Domyos…), l’app ajuste le niveau en continu pour tenir la puissance cible des séances. Activé d’office pour les séances intervals.icu.
 - **Installable** sur tablette ou téléphone Android (« Ajouter à l'écran d'accueil »).
 
 **Navigateurs** : Chrome ou Edge sur PC, Mac et Android. Sur iPhone et iPad, Safari et Chrome n'ont pas le Bluetooth web (blocage Apple) : utiliser l'app gratuite **Bluefy – Web BLE Browser** (App Store), qui l'ajoute.

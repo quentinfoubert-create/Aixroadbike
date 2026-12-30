@@ -1206,7 +1206,7 @@ async function setupTrainer(dev){
     // capacités annoncées par le home trainer (simulation de pente, niveau de résistance, puissance cible)
     BT.tgt=null;BT.rMin=0;BT.rMax=null;
     try{const fc=await svc.getCharacteristic(U(0x2ACC));const v=await fc.readValue();BT.tgt=v.getUint32(4,true)}catch(e){}
-    try{const rc=await svc.getCharacteristic(U(0x2AD6));const v=await rc.readValue();BT.rMin=v.getInt16(0,true)/10;BT.rMax=v.getInt16(2,true)/10}catch(e){}
+    try{const rc=await svc.getCharacteristic(U(0x2AD6));const v=await rc.readValue();BT.rMin=v.getInt16(0,true)/10;BT.rMax=v.getInt16(2,true)/10;try{BT.rInc=v.getUint16(4,true)/10||null}catch(_){}}catch(e){}
     BT.acks=0;BT.simNoAck=0;BT.name=dev.name||'';
     const domyos=/domyos/i.test(BT.name);
     BT.ctrl=GS.trCtrl!=='auto'?GS.trCtrl:(domyos&&(BT.tgt==null||(BT.tgt&(1<<2))))?'res':BT.tgt==null||(BT.tgt&(1<<13))?'sim':(BT.tgt&(1<<2))?'res':(BT.tgt&(1<<3))?'ergOnly':'none';
@@ -1301,8 +1301,31 @@ function sendGrade(gPct){
   const v=Math.round(clamp(gPct,-15,20)*100);const crr=Math.round(S.crr*10000);const cw=Math.round(0.5*1.2*S.cda*100);
   cpWrite([0x11,0,0,v&0xff,(v>>8)&0xff,crr&0xff,cw&0xff]);
 }
+/* ERG logiciel : pour les home trainers pilotés seulement par niveau de résistance (Domyos…), l'app ajuste
+   elle-même le niveau pour obtenir la puissance cible. Modèle simple P ≈ g × niveau × cadence, g appris en roulant,
+   plus une petite correction de l'écart mesuré. Recalcul toutes les 2 s (les vélos mettent ~1-2 s à réagir). */
+const SWE={g:null,lvl:null,t:-1e9,w:null};
+function swErg(w){
+  const now=performance.now(),ok=BT.rMax!=null&&BT.rMax>BT.rMin,lo=ok?Math.max(BT.rMin,1):1,hi=ok?BT.rMax:32;
+  const cad=performance.now()-BT.cadTs<3000&&BT.cad>0?BT.cad:85,P=performance.now()-BT.ts<3000?BT.power:null;
+  const jump=SWE.w==null||Math.abs(w-SWE.w)>Math.max(15,SWE.w*0.12);
+  if(!jump&&now-SWE.t<2000)return;
+  if(SWE.g==null)SWE.g=S.ftp/(((lo+hi)/2)*85);
+  if(SWE.lvl==null)SWE.lvl=clamp(w/(SWE.g*cad),lo,hi);
+  // apprentissage : seulement en régime stable (même cible depuis un moment, cadence franche)
+  if(!jump&&P!=null&&P>30&&cad>40&&now-SWE.t>1500){const go=P/(SWE.lvl*cad);if(isFinite(go)&&go>0)SWE.g=SWE.g*0.75+go*0.25}
+  let lvl=w/(SWE.g*cad);
+  if(!jump&&P!=null&&cad>40)lvl+=clamp((w-P)/(SWE.g*cad),-2,2)*0.3;
+  if(!jump)lvl=SWE.lvl+clamp(lvl-SWE.lvl,-3,3);
+  lvl=clamp(lvl,lo,hi);if(BT.rInc)lvl=Math.round(lvl/BT.rInc)*BT.rInc;
+  SWE.t=now;SWE.w=w;
+  if(Math.abs(lvl-SWE.lvl)<0.05&&!jump&&now-(SWE.sent||0)<8000)return;
+  SWE.lvl=lvl;SWE.sent=now;const raw=Math.round(lvl*10);
+  cpWrite([0x04,raw&0xff,(raw>>8)&0xff]);BT.lastResLvl=Math.round(lvl*10)/10;BT.lastGrade=null;
+}
 function sendErg(w){
-  if(!BT.connected)return;if(BT.mode!=='ftms')return warnNoControl();const now=performance.now();w=Math.round(clamp(w,0,1500));
+  if(!BT.connected)return;if(BT.mode!=='ftms')return warnNoControl();
+  if(BT.ctrl==='res'||(BT.tgt!=null&&!(BT.tgt&(1<<3))&&(BT.tgt&(1<<2))))return swErg(Math.round(clamp(w,0,1500)));const now=performance.now();w=Math.round(clamp(w,0,1500));
   if(BT.lastErg!==null&&Math.abs(w-BT.lastErg)<3&&now-BT.lastErgT<10000)return;
   if(now-BT.lastErgT<900)return;
   BT.lastErg=w;BT.lastErgT=now;BT.lastGrade=null;
@@ -1363,6 +1386,7 @@ async function useWorkout(w,planRef,key){
   selKey=key||null;workout=w;workout.planRef=planRef||null;renderWorkoutList();updateFoot();
   $('#wk').style.display='block';$('#wkTitle').textContent=workout.name+' – '+Math.round(workout.dur/60)+' min';drawWorkout($('#wkCanvas'),workout,0);
   if(planRef&&planRef.ergHint!=null)$('#ergChk').checked=planRef.ergHint;
+  if(w.ivEvent){$('#ergChk').checked=true;SWE.w=null}
   if($('#wAuto').checked)await askStartAndGen(workout);
   else toast(`Séance « ${workout.name} » sélectionnée`);
 }
@@ -1577,7 +1601,7 @@ function updateHUD(){
   $('#tSpd').textContent=fr(ride.v*3.6);$('#tMaxSpd').textContent='max '+fr(ride.vmax*3.6);
   $('#tAvgSpd').textContent=ride.time>0?fr(totalDist/ride.time*3.6):'0,0';
   const g=route&&route.hasEle?gradeAt(ride.dist):0;const ge=$('#tGrade');ge.textContent=pct(g);ge.style.color=gradeCol(g);const tg=$('#tileGrade');tg.style.background=Math.abs(g)<0.02?'':`color-mix(in srgb, ${gradeCol(g)} 24%, rgba(12,14,19,.6))`;tg.style.borderColor=Math.abs(g)<0.02?'':gradeCol(g);
-  $('#tGradeSim').textContent=$('#ergChk').checked&&workout?'ERG actif':`ressenti ${pct(g*S.difficulty/100)}`;
+  $('#tGradeSim').textContent=$('#ergChk').checked&&workout?(BT.ctrl==='res'&&SWE.lvl!=null?`ERG · niveau ${fr(SWE.lvl,1)}`:'ERG actif'):`ressenti ${pct(g*S.difficulty/100)}`;
   $('#tAsc').textContent=Math.round(ride.asc);$('#tAlt').textContent=route&&route.hasEle?'alt. '+Math.round(posAt(ride.dist).ele)+' m':'';
   if(ghost){const gd=ghostDistAt(ride.time);const gapM=totalDist-gd;const gt=ghostTimeAt(totalDist);
     const gapS=gt==null?null:gt-ride.time; // >0 : vous êtes devant
