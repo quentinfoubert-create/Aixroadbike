@@ -158,6 +158,12 @@ th{color:var(--mut);font-weight:600;font-size:12.5px}
 @media (max-width:900px){#tilesTop .tile{min-width:78px;padding:4px 8px}.tv{font-size:18px}#tilesLeft .tile{min-width:104px}#bar{gap:6px;overflow-x:auto}}
 #bar>*{white-space:nowrap;flex-shrink:0}
 #bar .sp{flex:1 1 0;min-width:0}
+@media (max-width:1000px){#bar .lblIco{display:none}}
+.colgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:10px}
+.colcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;border-left:5px solid var(--cc)}
+.colcard b{font-size:15px}.colcard .st{display:flex;gap:10px;flex-wrap:wrap;font-size:13px}
+.colcard .st span{background:rgba(255,255,255,.06);border-radius:6px;padding:2px 7px}
+.regbtn.act{background:var(--acc);color:#111;border-color:var(--acc)}
 #bar #diffV{min-width:42px;text-align:center}
 #bar button.sm{width:32px;height:32px;padding:0;border-radius:50%}
 #demoBox b{min-width:46px}
@@ -204,6 +210,8 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 
 <div id="bar">
   <button id="bMenu">☰ Menu</button>
+  <button id="bPlanIco" title="Plan d'entraînement">📅<span class="lblIco"> Plan</span></button>
+  <button id="bColsIco" title="Cols mythiques">⛰️<span class="lblIco"> Cols</span></button>
   <button id="bStart" class="pri">▶ Démarrer</button>
   <button id="bStop">■ Terminer</button>
   <span class="lblDiff" style="margin-left:6px">Difficulté</span>
@@ -224,6 +232,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
     <button data-t="tRoute">🗺️ Parcours</button>
     <button data-t="tWk">💪 Séances</button>
     <button data-t="tPlan">📅 Plan</button>
+    <button data-t="tCols">⛰️ Cols</button>
     <button data-t="tShare">🤝 Sorties & défis</button>
     <button data-t="tSync">🔄 Strava & Coros</button>
   </div>
@@ -314,7 +323,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
       <div class="row">
         <div style="flex:1;min-width:220px"><label>Départ (adresse, ville, lieu-dit…)</label><input id="rStart" style="width:100%" placeholder="ex. Chambéry"></div>
         <button id="bGeo" class="sm">📍 Ma position</button>
-        <div style="flex:1;min-width:220px" id="rEndBox"><label>Arrivée</label><input id="rEnd" style="width:100%" placeholder="ex. Col du Granier"></div>
+        <div style="flex:1;min-width:220px" id="rEndBox"><label>Arrivée</label><input id="rEnd" list="placeList" style="width:100%" placeholder="ex. Col du Granier"><datalist id="placeList"></datalist></div>
       </div>
       <div class="row">
         <div><label id="rKmLbl">Distance (km)</label><input type="number" id="rKm" value="30" min="3" max="250"></div>
@@ -338,6 +347,16 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
    </div>
 
    <!-- Plan -->
+   <div class="tabp" id="tCols">
+    <div class="row" style="align-items:center">
+      <b>Cols mythiques</b><span class="sp" style="flex:1"></span>
+      <button class="sm regbtn act" data-reg="sav" style="width:auto;padding:6px 12px">Savoie</button>
+      <button class="sm regbtn" data-reg="hs" style="width:auto;padding:6px 12px">Haute-Savoie</button>
+      <select id="colSort"><option value="dp">Trier par D+</option><option value="avg">Trier par pente moyenne</option><option value="km">Trier par longueur</option><option value="name">Trier par nom</option></select>
+    </div>
+    <p class="hint">Chaque montée part du pied (village indiqué) et finit au sommet. Distances, dénivelés et pentes ont été calculés sur la route avec l'altitude IGN : ils peuvent différer de quelques % des panneaux officiels.</p>
+    <div class="colgrid" id="colList"></div>
+   </div>
    <div class="tabp" id="tPlan">
     <div class="row">
       <div><label>Objectif</label><select id="pGoal"></select></div>
@@ -664,17 +683,29 @@ async function fillElevation(r){
   finalizeEle(r);
 }
 // --- Lieux ---
-async function geocode(q){
-  try{const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=fr&q='+encodeURIComponent(q),12000);if(j.length)return{lat:+j[0].lat,lon:+j[0].lon}}catch(e){console.warn('Nominatim',e)}
+// Recherche d'un lieu. near = point de référence (le départ) : on privilégie les résultats proches.
+// Corrige : apostrophes typographiques de l'iPad, centre géométrique d'une commune (parfois en pleine montagne),
+// résultats approximatifs de la base d'adresses (ex. « Aloès » à La Réunion).
+async function geocode(q,near){
+  q=q.replace(/[’‘`´]/g,"'").replace(/\s+/g,' ').trim();
+  const far=p=>near&&hav(near,p)>150000;
+  try{
+    const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&q='+encodeURIComponent(q)+(near?`&viewbox=${near.lon-1.5},${near.lat+1},${near.lon+1.5},${near.lat-1}`:''),12000);
+    const R=j.map(x=>({lat:+x.lat,lon:+x.lon,cat:x.category,label:x.display_name.split(',').slice(0,3).join(',')}));
+    let f=R.find(x=>!far(x))||(near?null:R[0]);
+    if(f&&f.cat==='boundary'){const pl=R.find(x=>x.cat==='place'&&hav(x,f)<25000);if(pl)f=Object.assign({},pl,{label:f.label})}
+    if(f)return f;
+  }catch(e){console.warn('Nominatim',e)}
   // Base Adresse Nationale : on compare avec la recherche « commune » (sinon « Chambéry » peut tomber sur une rue homonyme ailleurs en France)
   try{
-    const u='https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q);
+    const u='https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q)+(near?`&lat=${near.lat}&lon=${near.lon}`:'');
     const [g,m]=await Promise.all([getJSON(u,12000).catch(()=>null),getJSON(u+'&type=municipality',12000).catch(()=>null)]);
     const fg=g&&g.features&&g.features[0],fm=m&&m.features&&m.features[0];
-    const f=fm&&(!fg||fm.properties.score>=fg.properties.score-0.05)?fm:fg;
-    if(f){const c=f.geometry.coordinates;return{lat:c[1],lon:c[0]}}
+    let f=fm&&(!fg||fm.properties.score>=fg.properties.score-0.05)?fm:fg;
+    if(f&&f.properties.score<0.5)f=null; // résultat trop approximatif : mieux vaut le dire que partir à l'autre bout du monde
+    if(f){const c=f.geometry.coordinates,p={lat:c[1],lon:c[0],label:f.properties.label+' ('+(f.properties.context||'').split(',')[1]?.trim()+')'};if(!far(p))return p}
   }catch(e){console.warn('BAN',e)}
-  throw new Error('Lieu introuvable : '+q+' (essayez « ville, pays » ou des coordonnées « 45.57, 5.92 »)');
+  throw new Error('Lieu introuvable : « '+q+' ». Vérifiez l\'orthographe (ex. « L\'Alpe d\'Huez »), ajoutez le département, ou indiquez des coordonnées « 45.09, 6.07 ».');
 }
 // --- Itinéraires vélo ---
 async function brouter(pts,alt){
@@ -1830,7 +1861,7 @@ $('#bLb').onclick=renderLeaderboard;$('#bComm').onclick=renderCommunity;
 
 /* ============ UI ============ */
 function openMenu(tab){$('#menu').classList.remove('hide');if(tab)selTab(tab)}
-function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync'){renderStrava();renderIv()}}
+function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync'){renderStrava();renderIv()}if(id==='tCols')renderCols()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>selTab(b.dataset.t));
 function updateFoot(){const a=['👤 '+S.name];a.push(BT.connected?'✅ Home trainer':demo?'🎮 Démo':'❌ Home trainer');a.push(G?'🗺️ Google Street View':LF?'📷 Photos libres + OSM':'⏳ Carte');a.push(route?'✅ '+fr(route.total/1000)+' km':'❌ Parcours');a.push(workout?'💪 '+workout.name:'Sans séance');if(ghost)a.push('👻 '+ghost.name);$('#footInfo').textContent=a.join(' · ')}
 function bindSettings(){
@@ -1876,8 +1907,72 @@ $('#gpxFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
     await setRoute(r);toast('GPX chargé ✅')}catch(err){toast(err.message,8000)}};
 $('#chFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const c=JSON.parse(await f.text());if(c.type!=='streetride-challenge')throw new Error('Ce fichier n\'est pas un défi StreetRide');await loadChallenge(c)}catch(err){toast(err.message,8000)}e.target.value=''};
 $('#bGeo').onclick=()=>{navigator.geolocation.getCurrentPosition(p=>{S.startLL={lat:p.coords.latitude,lon:p.coords.longitude};S.start=`${S.startLL.lat.toFixed(5)}, ${S.startLL.lon.toFixed(5)}`;$('#rStart').value=S.start;saveProfile();toast('Position enregistrée comme départ')},e=>toast('Géolocalisation refusée : '+e.message))};
+/* ============ Cols mythiques ============ */
+const COLS=[
+["sav", "Col du Galibier", "par Valloire", [45.165, 6.42964], null, [45.06414, 6.40786], 18.2, 1240, 6.8, 2639],
+["sav", "Col du Télégraphe", "par Saint-Michel-de-Maurienne", [45.21788, 6.47508], null, [45.2027, 6.44461], 12.6, 852, 6.5, 1566],
+["sav", "Col de la Madeleine", "par La Chambre", [45.35893, 6.29986], null, [45.43495, 6.37552], 19.7, 1524, 7.7, 1993],
+["sav", "Col de la Madeleine", "par Feissons-sur-Isère", [45.5605, 6.47014], null, [45.43495, 6.37552], 26.8, 1621, 5.9, 1994],
+["sav", "Col de la Croix de Fer", "par Saint-Jean-de-Maurienne", [45.27755, 6.34517], [45.22139, 6.22905], [45.22749, 6.20333], 27.3, 1641, 5.5, 2065],
+["sav", "Col du Glandon", "par La Chambre", [45.35893, 6.29986], [45.2938, 6.22594], [45.23961, 6.17554], 22.9, 1492, 6.3, 1924],
+["sav", "Col de l'Iseran", "par Bonneval-sur-Arc", [45.37169, 7.04679], null, [45.41711, 7.03085], 13.4, 986, 7.3, 2764],
+["sav", "Col de l'Iseran", "par Val-d'Isère", [45.44956, 6.97874], null, [45.41711, 7.03085], 16.3, 949, 5.8, 2763],
+["sav", "Col du Mont-Cenis", "par Lanslebourg", [45.28526, 6.87664], null, [45.25983, 6.90088], 10.4, 694, 6.7, 2083],
+["sav", "Col du Petit-Saint-Bernard", "par Bourg-Saint-Maurice", [45.61861, 6.76953], [45.62299, 6.80019], [45.67925, 6.88294], 24.1, 1388, 5.7, 2188],
+["sav", "Cormet de Roselend", "par Beaufort", [45.71745, 6.57326], null, [45.69133, 6.69062], 20.6, 1280, 6, 1970],
+["sav", "Cormet de Roselend", "par Bourg-Saint-Maurice", [45.61861, 6.76953], null, [45.69133, 6.69062], 19.6, 1168, 5.9, 1969],
+["sav", "Col de la Loze", "par Brides-les-Bains", [45.45252, 6.56678], [45.38973, 6.56847], [45.40762, 6.60265], 25, 1750, 6.9, 2303],
+["sav", "Lacets de Montvernier", "par Pontamafrey", [45.31021, 6.32985], null, [45.3237, 6.3418], 5.6, 381, 5.5, 862],
+["sav", "Col des Saisies", "par Villard-sur-Doron", [45.72611, 6.5275], null, [45.75858, 6.52908], 17, 993, 5.4, 1636],
+["sav", "Val Thorens", "par Moûtiers", [45.48499, 6.53401], [45.3798, 6.50463], [45.29791, 6.58227], 35.3, 1933, 5.2, 2316],
+["sav", "Col du Granier", "par Chambéry", [45.56627, 5.92036], null, [45.48049, 5.91498], 15.1, 882, 5.7, 1132],
+["sav", "Col du Granier", "par Entremont-le-Vieux", [45.45219, 5.88362], null, [45.48049, 5.91498], 4.6, 294, 6.3, 1132],
+["sav", "Mont du Chat", "par Le Bourget-du-Lac", [45.647, 5.85957], null, [45.66095, 5.82159], 12.6, 1242, 9.9, 1483],
+["sav", "Mont du Chat", "par Saint-Jean-de-Chevelu", [45.6908, 5.81863], null, [45.66095, 5.82159], 15.6, 1183, 7.4, 1486],
+["sav", "Mont Revard", "par Aix-les-Bains (Trévignin)", [45.68863, 5.91464], [45.70727, 5.95612], [45.68039, 5.97724], 19.5, 1250, 6.3, 1497],
+["hs", "Col de la Colombière", "par Scionzier (Le Reposoir)", [46.05725, 6.54985], [46.01144, 6.53482], [45.99223, 6.47569], 16.5, 1134, 6.8, 1609],
+["hs", "Col de la Colombière", "par Le Grand-Bornand", [45.94187, 6.42715], null, [45.99223, 6.47569], 10.8, 698, 6.4, 1609],
+["hs", "Col de la Croix Fry", "par Thônes (Manigod)", [45.88199, 6.32418], [45.86096, 6.3697], [45.87758, 6.40602], 12.6, 844, 6.7, 1464],
+["hs", "Col des Aravis", "par La Clusaz", [45.90437, 6.4239], null, [45.87228, 6.46487], 7.1, 453, 6.3, 1486],
+["hs", "Col des Aravis", "par Flumet", [45.81759, 6.51432], null, [45.87228, 6.46487], 11.7, 631, 5, 1486],
+["hs", "Col de Joux Plane", "par Samoëns", [46.08341, 6.72695], null, [46.12962, 6.71291], 11.9, 990, 8.2, 1688],
+["hs", "Col de Joux Plane", "par Morzine", [46.17996, 6.70911], null, [46.12962, 6.71291], 11.4, 779, 6.2, 1688],
+["hs", "Semnoz (Crêt de Châtillon)", "par Annecy", [45.89923, 6.12888], null, [45.79766, 6.10716], 17.5, 1223, 7, 1668],
+["hs", "Semnoz (Crêt de Châtillon)", "par Leschaux", [45.77355, 6.11939], null, [45.79766, 6.10716], 8.3, 477, 5.8, 1668],
+["hs", "Col de la Forclaz", "par Talloires", [45.8395, 6.21496], null, [45.80846, 6.24476], 9.6, 684, 7.1, 1147],
+["hs", "Col de la Ramaz", "par Mieussy", [46.13472, 6.52333], null, [46.15932, 6.58066], 13.7, 974, 7, 1612],
+["hs", "Plateau des Glières", "par Thorens-Glières", [45.99648, 6.24933], null, [45.95426, 6.32712], 13.6, 839, 5.6, 1435],
+["hs", "Avoriaz", "par Morzine", [46.17996, 6.70911], null, [46.19254, 6.77029], 12.4, 851, 6.8, 1823],
+["hs", "Col du Corbier", "par Le Biot", [46.26305, 6.63145], null, [46.28414, 6.64523], 5, 420, 8.5, 1237]
+];
+let colReg='sav';
+function colMin(c){const P=S.ftp*0.85*0.97,m=S.weight+S.bike,g=c[8]/100;let lo=0,hi=20;for(let i=0;i<40;i++){const v=(lo+hi)/2;if(v*(m*9.81*(g+S.crr)+0.5*1.2*S.cda*v*v)>P)hi=v;else lo=v}return Math.round(c[6]*1000/lo/60)}
+function renderCols(){
+  const k=$('#colSort').value;const L=COLS.map((c,i)=>({c,i})).filter(x=>x.c[0]===colReg);
+  L.sort((a,b)=>k==='name'?a.c[1].localeCompare(b.c[1],'fr'):k==='km'?b.c[6]-a.c[6]:k==='avg'?b.c[8]-a.c[8]:b.c[7]-a.c[7]);
+  const col=a=>a>=8?'#e74c3c':a>=7?'#e67e22':a>=6?'#f1c40f':'#2ecc71';
+  $('#colList').innerHTML=L.map(({c,i})=>`<div class="colcard" style="--cc:${col(c[8])}"><b>${esc(c[1])}</b><span class="hint">${esc(c[2])} · sommet ${c[9]} m</span>
+    <div class="st"><span>${fr(c[6])} km</span><span>${c[7]} m D+</span><span>${fr(c[8])} %</span><span>~${colMin(c)} min*</span></div>
+    <button class="pri" data-col="${i}">▶ Rouler ce col</button></div>`).join('')+'<p class="hint" style="grid-column:1/-1">* temps estimé à 85 % de votre FTP, d\'après votre poids et celui du vélo.</p>';
+  $('#colList').querySelectorAll('[data-col]').forEach(b=>b.onclick=()=>rideCol(+b.dataset.col));
+}
+async function rideCol(i){
+  const c=COLS[i];const P=a=>a&&{lat:a[0],lon:a[1]};
+  try{
+    if(!(await initMaps()))throw new Error('Carte indisponible : vérifiez votre connexion internet');
+    toast(`Préparation : ${c[1]} ${c[2]}…`,20000);
+    const path=await freeRoute([P(c[3]),P(c[4]),P(c[5])].filter(Boolean));
+    const rt=buildRoute(path,`${c[1]} – ${c[2]}`);if(!rt.hasEle)await fillElevation(rt);
+    await setRoute(rt);$('#bClose').click();
+    toast(`${c[1]} ${c[2]} : ${fr(rt.total/1000)} km, ${Math.round(rt.asc)} m D+. Bonne montée !`,7000);
+  }catch(e){toast('Impossible de préparer ce col : '+e.message,9000)}
+}
+document.querySelectorAll('.regbtn').forEach(b=>b.onclick=()=>{colReg=b.dataset.reg;document.querySelectorAll('.regbtn').forEach(x=>x.classList.toggle('act',x===b));renderCols()});
+$('#colSort').onchange=renderCols;
+$('#placeList').innerHTML=[...new Set(COLS.map(c=>c[1].replace(/ \(.*\)/,'')+(c[0]==='hs'?', Haute-Savoie':', Savoie'))),"L'Alpe d'Huez, Isère"].sort().map(n=>`<option value="${esc(n)}">`).join('');
+$('#bPlanIco').onclick=()=>openMenu('tPlan');$('#bColsIco').onclick=()=>openMenu('tCols');
 const placeLabel=q=>/^\s*-?\d/.test(q)?'ma position':q.split(',')[0].trim();
-async function resolvePlace(q){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{lat:+m[1],lon:+m[2]}:await geocode(q)}
+async function resolvePlace(q,near){const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);return m?{lat:+m[1],lon:+m[2]}:await geocode(q,near)}
 // opts : {mode:'loop'|'ab', km, prof, asc}
 async function genFromUI(opts){
   if(!(await initMaps()))throw new Error('Carte indisponible : vérifiez votre connexion internet');
@@ -1887,8 +1982,11 @@ async function genFromUI(opts){
   let list;
   if(opts.mode==='ab'){
     const qe=$('#rEnd').value.trim();if(!qe)throw new Error('Indiquez un point d\'arrivée');
-    const end=await resolvePlace(qe);
-    if(hav(start,end)<200)throw new Error('Départ et arrivée sont presque au même endroit : choisissez plutôt une boucle');
+    const end=await resolvePlace(qe,start);
+    const dd=hav(start,end);
+    if(dd>250000)throw new Error(`Arrivée trouvée à ${Math.round(dd/1000)} km du départ (${end.label||qe}). Vérifiez l'orthographe de l'arrivée.`);
+    if(end.label)toast(`Arrivée trouvée : ${end.label}`,5000);
+    if(dd<200)throw new Error('Départ et arrivée sont presque au même endroit : choisissez plutôt une boucle');
     list=await generateAB(start,end,tg,placeLabel(q),placeLabel(qe));
   }else{
     if(!tg.km)throw new Error('Indiquez une distance pour la boucle');
