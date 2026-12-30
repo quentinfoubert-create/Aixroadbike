@@ -24,7 +24,7 @@ input,select{background:#161a21;color:var(--fg);border:1px solid var(--line);bor
 input[type=number]{width:90px}
 label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
-.gsv{position:absolute;inset:0;transition:opacity .45s ease-in-out;will-change:transform,opacity;transform-origin:50% 48%}
+.gsv{position:absolute;inset:-12%;will-change:transform,opacity;transform-origin:50% 48%}
 #svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
 #svFallback b{color:var(--fg);font-size:22px}
 #pvCanvas,#pvFlat{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -432,9 +432,21 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 </div>
 
 <!-- Résumé -->
+<div id="startAsk" class="modal hide"><div class="card" style="max-width:520px"><div class="tabc">
+  <h2 style="margin-top:0">🚴 D'où partez-vous ?</h2>
+  <p class="hint" id="saInfo"></p>
+  <label>Point de départ (ville, adresse, lieu-dit…)</label>
+  <div class="row" style="flex-wrap:nowrap"><input id="saStart" style="flex:1" placeholder="ex. Chambéry"><button id="saGeo" class="sm" style="width:auto;padding:6px 10px">📍</button></div>
+  <label style="margin-top:10px">Relief du circuit</label>
+  <select id="saProf"><option value="auto">Adapté à la séance</option><option value="plat">Plat</option><option value="vallonne">Vallonné</option><option value="montagne">Montagne</option></select>
+  <p class="hint" id="saKm"></p>
+</div><div class="foot"><button id="saSkip">Garder le parcours actuel</button><span class="sp"></span><button id="saGo" class="pri">Créer le circuit →</button></div></div></div>
+<div id="wkEnd" class="modal hide"><div class="card" style="max-width:460px"><div class="tabc">
+  <h2 style="margin-top:0">Séance terminée ✅</h2><p id="weTxt" class="hint"></p>
+</div><div class="foot"><button id="weStop">■ Terminer la sortie</button><span class="sp"></span><button id="weMore" class="pri">Prolonger en sortie libre →</button></div></div></div>
 <div id="summary" class="modal hide"><div class="card"><div class="tabc"><h2 style="margin-top:0">Sortie terminée 🎉</h2><div class="kv" id="sumKv"></div>
 <div id="sumStrava" class="hint"></div></div>
-<div class="foot"><button id="bSumStrava" class="strava">Envoyer sur Strava</button><button id="bSumIv" style="display:none">Envoyer sur intervals.icu</button><button id="bFit" class="pri">⬇ FIT (Coros, Strava, Garmin)</button><button id="bTcx">⬇ TCX</button><button id="bSumLink" class="cloudOnly">🔗 Copier le lien du défi</button><button id="bSumCh">🤝 Fichier défi</button><span class="sp"></span><button id="bSumClose">Fermer</button></div></div></div>
+<div class="foot"><button id="bSumStrava" class="strava">Envoyer sur Strava</button><button id="bSouv">📸 Photo souvenir</button><button id="bSumIv" style="display:none">Envoyer sur intervals.icu</button><button id="bFit" class="pri">⬇ FIT (Coros, Strava, Garmin)</button><button id="bTcx">⬇ TCX</button><button id="bSumLink" class="cloudOnly">🔗 Copier le lien du défi</button><button id="bSumCh">🤝 Fichier défi</button><span class="sp"></span><button id="bSumClose">Fermer</button></div></div></div>
 
 <div id="toast"></div>
 
@@ -846,7 +858,7 @@ const GSV={
     for(let i=0;i<2;i++){const d=document.createElement('div');d.className='gsv';d.style.opacity=i?0:1;d.style.zIndex=i?0:1;host.appendChild(d);this.D[i]=d;this.P[i]=new G.StreetViewPanorama(d,o)}
     const loop=()=>{requestAnimationFrame(loop);try{this.frame()}catch(e){console.warn(e)}};loop();
   },
-  reset(){this.cur=null;this.pend=null;this.lastReqD=-1e9;this.hd=null},
+  reset(){this.cur=null;this.pend=null;this.lastReqD=-1e9;this.hd=null;this.vd=null},
   look(){return clamp(ride.v*1.8,12,40)},
   update(force){
     if(!route||this.req)return;
@@ -868,38 +880,41 @@ const GSV={
        const i=direct?this.act:1-this.act,P=this.P[i];
        P.setPano(id);P.setPov({heading:this.hd??aheadHeading(loc,dAt),pitch:this.pitch});
        const info={id,loc,dAt,i,t:performance.now()};
-       if(direct){this.cur=info;this.pend=null;this.hd=null}else if(dAt>this.cur.dAt+2)this.pend=info;
+       if(direct){this.cur=info;this.pend=null;this.hd=null;this.D[i].style.opacity=1;this.D[1-i].style.opacity=0}
+       else if(dAt>this.cur.dAt+2){info.mix=0;this.D[i].style.opacity=0;this.pend=info}
      })
      .catch(()=>{svMiss++;if(svMiss>2)$('#noPano').style.display='block'})
      .finally(()=>{this.req=false});
   },
-  swap(){
-    const n=this.pend,o=this.cur;this.pend=null;this.cur=n;this.act=n.i;
-    // fondu d'autant plus long que les points de vue sont espacés dans le temps (vitesse lente = fondu long)
-    const dur=Math.round(clamp((n.dAt-o.dAt)/Math.max(ride.v,2)*1000*0.55,250,900));
-    for(const d of this.D)d.style.transition=`opacity ${dur}ms ease-in-out`;
-    this.D[n.i].style.transform='scale(1)';
-    this.D[n.i].style.zIndex=1;this.D[o.i].style.zIndex=0;this.D[n.i].style.opacity=1;this.D[o.i].style.opacity=0;
-    this.oldI=o.i;this.oldSc=this.curSc||1;this.oldRate=this.curRate||0.01;this.swapD=visDist();
-  },
+  // Rendu « vidéo » : même principe que les photos libres. Chaque point de vue grossit selon le vrai
+  // déplacement depuis l'endroit de la prise de vue, et le suivant apparaît en fondu au fil des mètres.
   frame(){
     if(!this.cur||!route)return;
-    const now=performance.now();
-    const dv=visDist();
-    // on bascule sur le point de vue préchargé quand on l'atteint (en lui laissant 0,6 s pour afficher ses images)
-    if(this.pend&&dv>=this.pend.dAt-2&&now-this.pend.t>600)this.swap();
-    const c=this.cur,P=this.P[c.i];
-    const th=aheadHeading(c.loc,dv);if(this.hd==null)this.hd=th;else this.hd=(this.hd+angDelta(this.hd,th)*0.12+360)%360;
-    const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.08;
-    // effet d'avancée : agrandissement progressif calculé par la carte graphique (aucun recalcul côté Google)
-    const gap=this.pend?Math.max(5,this.pend.dAt-c.dAt):Math.max(8,this.look());
-    const sc=1+clamp((dv-c.dAt)/gap,0,1.6)*0.28;this.curSc=sc;this.curRate=0.28/gap;this.D[c.i].style.transform=`scale(${sc.toFixed(4)})`;
-    if(this.oldI!=null&&this.oldI!==c.i)this.D[this.oldI].style.transform=`scale(${Math.min(1.8,this.oldSc+Math.max(0,dv-this.swapD)*this.oldRate).toFixed(4)})`;
+    const now=performance.now(),dt=Math.min(0.1,(now-(this.lastT||now))/1000);this.lastT=now;
+    const tgtD=visDist();if(this.vd==null||Math.abs(tgtD-this.vd)>40)this.vd=tgtD;
+    else{this.vd+=(ride.running?ride.v:0)*dt;this.vd+=(tgtD-this.vd)*Math.min(1,dt*1.5)}
+    const dv=this.vd,c=this.cur,n=this.pend,P=this.P[c.i];
+    let mix=0;
+    if(n&&now-n.t>600){                                // le point de vue suivant a eu le temps d'afficher ses images
+      const gap=Math.max(4,n.dAt-c.dAt);let tg=clamp((dv-c.dAt-0.1*gap)/(0.7*gap),0,1);if(dv>n.dAt-1)tg=1;
+      n.mix=(n.mix||0)+clamp(tg-(n.mix||0),-dt*1.5,dt*2.2);mix=n.mix*n.mix*(3-2*n.mix);
+      if(n.mix>=0.999){this.cur=n;this.pend=null;this.act=n.i;
+        this.D[n.i].style.zIndex=0;this.D[n.i].style.opacity=1;this.D[c.i].style.zIndex=1;this.D[c.i].style.opacity=0;
+        return}
+    }
+    this.D[c.i].style.zIndex=0;this.D[c.i].style.opacity=1;
+    if(n){this.D[n.i].style.zIndex=1;this.D[n.i].style.opacity=mix.toFixed(3)}
+    const th=aheadHeading(c.loc,dv);if(this.hd==null)this.hd=th;else this.hd=(this.hd+angDelta(this.hd,th)*Math.min(1,dt*6)+360)%360;
+    const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*Math.min(1,dt*4);
+    // zoom géométrique (scène supposée à ~55 m) ; les calques débordent de 12 % pour pouvoir dézoomer un peu
+    const Z=55,sc=l=>Z/clamp(Z-(dv-l.dAt),Z*0.6,Z*1.2);
+    this.D[c.i].style.transform=`scale(${sc(c).toFixed(4)})`;
+    if(n)this.D[n.i].style.transform=`scale(${sc(n).toFixed(4)})`;
     // orientation : envoyée à Google au plus 20 fois par seconde, seulement si elle change
     if(now-this.lastF>=50&&(Math.abs(angDelta(this.lastH??-999,this.hd))>0.08||Math.abs((this.lastP??-99)-this.pitch)>0.05)){
       this.lastF=now;this.lastH=this.hd;this.lastP=this.pitch;
       P.setPov({heading:this.hd,pitch:this.pitch});
-      if(this.pend)this.P[this.pend.i].setPov({heading:this.hd,pitch:this.pitch});
+      if(n)this.P[n.i].setPov({heading:this.hd,pitch:this.pitch});
     }
   }
 };
@@ -923,7 +938,7 @@ const PV={
   setupGL(){
     const gl=this.gl;
     const vs=`attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.,1.);}`;
-    const fs=`precision highp float;varying vec2 v;uniform sampler2D t0,t1;uniform vec4 a0,a1;uniform float mixv,asp,pitch;
+    const fs=`precision highp float;varying vec2 v;uniform sampler2D t0,t1;uniform vec4 a0,a1;uniform float mixv,asp,pitch,blur;
 const float PI=3.14159265;
 vec4 samp(sampler2D t,vec4 a){
   if(a.x<0.5)return vec4(.06,.07,.09,1.);
@@ -938,11 +953,16 @@ vec4 samp(sampler2D t,vec4 a){
   vec2 u=v*.5/a.w;float r=asp/a.z;if(r>1.)u.y/=r;else u.x*=r;
   return texture2D(t,vec2(u.x+.5,.5-u.y));
 }
-void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor=c;}`;
+vec4 mb(sampler2D t,vec4 a){
+  if(blur<=0.)return samp(t,a);
+  float k=blur*length(v);
+  return (samp(t,a)+samp(t,vec4(a.xyz,a.w*(1.+k)))+samp(t,vec4(a.xyz,a.w*(1.+2.*k))))/3.;
+}
+void main(){vec4 c=mb(t0,a0);if(mixv>0.)c=mix(c,mb(t1,a1),mixv);gl_FragColor=c;}`;
     const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.warn(gl.getShaderInfoLog(s));return null}return s};
     const v=sh(gl.VERTEX_SHADER,vs),f=sh(gl.FRAGMENT_SHADER,fs);if(!v||!f)return false;
     const pr=gl.createProgram();gl.attachShader(pr,v);gl.attachShader(pr,f);gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return false;
-    gl.useProgram(pr);this.u={};for(const n of ['t0','t1','a0','a1','mixv','asp','pitch'])this.u[n]=gl.getUniformLocation(pr,n);
+    gl.useProgram(pr);this.u={};for(const n of ['t0','t1','a0','a1','mixv','asp','pitch','blur'])this.u[n]=gl.getUniformLocation(pr,n);
     gl.uniform1i(this.u.t0,0);gl.uniform1i(this.u.t1,1);
     const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
     const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
@@ -950,7 +970,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     return true;
   },
   reset(){
-    this.gen++;this.cur=null;this.loading=null;this.lastD=-1e9;this.missFrom=null;this.queue=[];
+    this.gen++;this.cur=null;this.loading=null;this.lastD=-1e9;this.vd=null;this.hard=false;this.missFrom=null;this.queue=[];
     if(this.gl)for(const l of this.L)if(l)this.gl.deleteTexture(l.tex);
     this.L=[null,null];this.dirty=true;if(this.flat)this.flat.style.backgroundImage='';
     $('#pvAttr').style.display='none';$('#noPano').style.display='none';this.setBigMap(false);
@@ -977,7 +997,7 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     const parse=r=>{for(const f of (r&&r.features)||[]){
         const pr=f.properties||{},a=f.assets||{};const as=(GS.pxQ==='hd'&&a.hd)?a.hd:(a.sd||a.hd);
         if(!as||!f.geometry)continue;const fov=(pr['pers:interior_orientation']||{}).field_of_view;
-        out.push({id:'px:'+f.id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],az:pr['view:azimuth']??null,pano:fov>=359,url:as.href,
+        out.push({id:'px:'+f.id,lon:f.geometry.coordinates[0],lat:f.geometry.coordinates[1],az:pr['view:azimuth']??null,pano:fov>=359,url:as.href,hd:(a.hd&&a.hd.href)||null,
           year:+String(pr.datetime||'').slice(0,4)||0,by:pr['geovisio:producer']||'',lic:pr.license||'',src:'Panoramax'});
       }};
     let ok=false;
@@ -1015,33 +1035,41 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
         if(!ph.pano){if(ph.az==null)continue;const df=angDiff(ph.az,h);if(df>45)continue;s+=6+df*0.3}
         if(ph.year)s+=Math.max(0,yr-ph.year)*0.8;
         if(this.cur&&ph.id===this.cur.id)curS=s;
-        if(s<bs){bs=s;best=ph}
+        if(s<bs){bs=s;best=ph;best._rd=d+al}
       }}
-    if(curS!=null&&curS<=bs+4)return this.cur;
+    if(curS!=null&&curS<=bs+4&&!this.wantNext)return this.cur;
     if(!best)return pending?undefined:null;
     return best;
   },
+  // Enchaînement « vidéo » : la photo courante (L0) et la suivante (L1), toutes deux repérées par leur position
+  // le long du parcours (rd). Le fondu suit la distance parcourue, pas le temps : à l'arrêt l'image s'arrête,
+  // en roulant elle avance (zoom = vrai déplacement de la caméra), puis se fond dans la suivante.
   update(force){
     if(!route)return;
     const d=ride.dist;this.ensure(d);
-    if(!force&&Math.abs(d-this.lastD)<GS.svStep)return;
-    const best=this.pick(d);
-    if(best===undefined)return; // photos en cours de chargement
-    this.lastD=d;
-    if(!best){
-      if(this.missFrom==null)this.missFrom=d;
-      const far=this.cur?hav(this.cur,posAt(d)):1e9,big=!this.cur||far>120;
-      this.setBigMap(big);
-      $('#noPano').textContent=big?'Pas de photo de rue ici : vue carte, on continue…':'Pas de photo de rue ici, on continue…';
-      $('#noPano').style.display=(big||far>45)?'block':'none';
-      return;
+    const L0=this.L[0],far=this.cur?hav(this.cur,posAt(d)):1e9;
+    if(!L0||far>80||d<L0.rd-30){
+      if(this.loading)return;
+      const best=this.pick(d);if(best===undefined)return;
+      if(!best){this.noPhoto(d,far);return}
+      this.okPhoto();if(!L0||best.id!==L0.pic.id){this.hard=!!L0;this.load(best)}return;
     }
-    if(this.missFrom!=null){this.missFrom=null;$('#noPano').style.display='none'}
-    if(this.cur&&best.id===this.cur.id){this.setBigMap(false);return}
-    if(!this.loading)this.load(best);
-    // préchargement des photos qui arrivent, pour qu'elles s'affichent sans attente
-    for(const k of [25,50]){const nx=this.pick(Math.min(d+k,route.total));if(nx&&nx!==best)this.img(nx)}
+    this.okPhoto();this.setBigMap(false);
+    if(this.L[1]||this.loading)return;
+    const step=clamp(ride.v*1.1,7,22);this.wantNext=true;
+    let nx=null;
+    try{for(let k=1;k<=6&&!nx;k++){const c=this.pick(Math.min(route.total,Math.max(L0.rd,d)+step*k));
+      if(c===undefined)break;if(c&&c.id!==L0.pic.id&&c._rd>L0.rd+3)nx=c}}finally{this.wantNext=false}
+    if(nx){this.load(nx);const nn=this.pick(Math.min(route.total,nx._rd+step));if(nn&&nn!==nx)this.img(nn)}
+    else if(d-L0.rd>60)this.noPhoto(d,far);
   },
+  noPhoto(d,far){
+    if(this.missFrom==null)this.missFrom=d;
+    const big=!this.cur||far>120;this.setBigMap(big);
+    $('#noPano').textContent=big?'Pas de photo de rue ici : vue carte, on continue…':'Pas de photo de rue ici, on continue…';
+    $('#noPano').style.display=(big||far>45)?'block':'none';
+  },
+  okPhoto(){if(this.missFrom!=null){this.missFrom=null;$('#noPano').style.display='none'}},
   img(pic){
     if(!this.pre)this.pre=new Map();
     let pr=this.pre.get(pic.url);
@@ -1050,16 +1078,16 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     return pr;
   },
   async load(pic){
-    const gen=this.gen;this.loading=pic;
+    const gen=this.gen,rd=pic._rd;this.loading=pic;
     try{
       const img=await this.img(pic);
       if(gen!==this.gen)return;
-      this.show(pic,img);this.setBigMap(false);
+      this.show(pic,img,rd);this.setBigMap(false);
     }catch(e){console.warn('Photo illisible',pic.url);this.bad.add(pic.id)}
     finally{if(gen===this.gen)this.loading=null}
   },
-  show(pic,img){
-    this.cur=pic;
+  show(pic,img,rd){
+    this.cur=pic;if(ride.running&&route){(this.hist=this.hist||[]).push({pic,ele:posAt(rd??ride.dist).ele,h:this.headingFor(pic)});if(this.hist.length>400)this.hist.splice(0,100)}
     const a=$('#pvAttr');a.textContent=`📷 ${pic.src}${pic.by?' · '+pic.by:''}${pic.year?' · '+pic.year:''}${pic.lic?' · '+pic.lic:''}`;a.style.display='block';
     if(!this.gl){
       const f=this.flat;f.style.backgroundImage=`url("${pic.url}")`;f.dataset.pano=pic.pano?'1':'';f.style.backgroundSize=pic.pano?'380% auto':'cover';
@@ -1070,9 +1098,11 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
     const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);
     for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
-    const layer={tex:t,pic,asp:img.naturalWidth/img.naturalHeight,hd:null};
+    const layer={tex:t,pic,asp:img.naturalWidth/img.naturalHeight,hd:null,rd:rd??ride.dist,mix:0};
     if(this.L[1]){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null}
-    if(!this.L[0]){this.L[0]=layer;this.dSwitch=ride.dist}else{this.L[1]=layer;this.fadeT0=performance.now();this.fadeDur=clamp(GS.svStep/Math.max(ride.v,2)*1000*0.6,250,900)}
+    if(!this.L[0])this.L[0]=layer;
+    else{this.L[1]=layer;if(this.hard)layer.hardFade=true}
+    this.hard=false;
     this.dirty=true;
   },
   headingFor(pic){
@@ -1094,26 +1124,39 @@ void main(){vec4 c=samp(t0,a0);if(mixv>0.)c=mix(c,samp(t1,a1),mixv);gl_FragColor
   frame(){
     if(!this.gl){if(ride.running&&this.cur&&Math.random()<0.1)this.flatPos();return}
     if(!this.L[0]||!route)return;
-    const gl=this.gl,now=performance.now();let mixv=0;
-    if(this.L[1]){mixv=clamp((now-this.fadeT0)/(this.fadeDur||450),0,1);mixv=mixv*mixv*(3-2*mixv);if(mixv>=1){gl.deleteTexture(this.L[0].tex);this.L[0]=this.L[1];this.L[1]=null;mixv=0;this.dSwitch=visDist()}}
+    const gl=this.gl,now=performance.now(),dt=Math.min(0.1,(now-(this.lastT||now))/1000);this.lastT=now;
+    // distance « visuelle » lissée : avance à la vitesse réelle à chaque image et se recale en douceur
+    const tgtD=visDist();if(this.vd==null||Math.abs(tgtD-this.vd)>40)this.vd=tgtD;
+    else{this.vd+=(ride.running?ride.v:0)*dt;this.vd+=(tgtD-this.vd)*Math.min(1,dt*1.5)}
+    const vd=this.vd;
+    let mixv=0;const L1=this.L[1];
+    if(L1){
+      const L0=this.L[0],gap=Math.max(4,L1.rd-L0.rd);
+      let tg=L1.hardFade?1:clamp((vd-L0.rd-0.1*gap)/(0.7*gap),0,1);
+      if(vd>L1.rd-1)tg=1;
+      L1.mix+=clamp(tg-L1.mix,-dt*1.5,dt*(L1.hardFade?3:2.2));
+      mixv=L1.mix*L1.mix*(3-2*L1.mix);
+      if(L1.mix>=0.999){gl.deleteTexture(L0.tex);this.L[0]=L1;this.L[1]=null;mixv=0;setTimeout(()=>this.update(true),0)}
+    }
     if(!this.L[1]&&!this.dirty&&!ride.running)return;
-    if(!this.L[1]&&!this.dirty&&now-(this.lastF||0)<15)return;this.lastF=now;
     this.dirty=false;
     const dpr=Math.min(devicePixelRatio||1,1.5),W=Math.round(this.cv.clientWidth*dpr),H=Math.round(this.cv.clientHeight*dpr);
     if(!W||!H)return;
     if(this.cv.width!==W||this.cv.height!==H){this.cv.width=W;this.cv.height=H}
     gl.viewport(0,0,W,H);
-    const dv=visDist();const tp=route.hasEle?clamp(gradeAt(dv)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*0.05;
-    const set=(i,l,zoom)=>{
+    const tp=route.hasEle?clamp(gradeAt(vd)*100*0.5,-6,8):0;this.pitch+=(tp-this.pitch)*Math.min(1,dt*3);
+    // zoom = déplacement réel de la caméra depuis l'endroit de la prise de vue (scène supposée à ~55 m)
+    const Z=55,zoomOf=l=>{const z=Z/clamp(Z-(vd-l.rd),Z*0.62,Z*1.35);return l.pic.pano?z:Math.max(1,z)*1.04};
+    const set=(i,l)=>{
       if(!l){gl.uniform4f(this.u['a'+i],0,0,1,1);return}
       gl.activeTexture(i?gl.TEXTURE1:gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,l.tex);
       let yaw=0;
-      if(l.pic.pano){const th=this.headingFor(l.pic);if(l.hd==null)l.hd=th;else l.hd+=angDelta(l.hd,th)*0.1;yaw=angDelta(l.pic.az||0,l.hd)*Math.PI/180}
-      gl.uniform4f(this.u['a'+i],l.pic.pano?1:2,yaw,l.asp,zoom);
+      if(l.pic.pano){const th=this.headingFor(l.pic);if(l.hd==null)l.hd=th;else l.hd+=angDelta(l.hd,th)*Math.min(1,dt*4);yaw=angDelta(l.pic.az||0,l.hd)*Math.PI/180}
+      gl.uniform4f(this.u['a'+i],l.pic.pano?1:2,yaw,l.asp,zoomOf(l));
     };
-    set(0,this.L[0],1+clamp((dv-this.dSwitch)/35,0,0.35));
-    set(1,this.L[1],1);
+    set(0,this.L[0]);set(1,this.L[1]);
     gl.uniform1f(this.u.mixv,mixv);gl.uniform1f(this.u.asp,W/H);gl.uniform1f(this.u.pitch,this.pitch*Math.PI/180);
+    gl.uniform1f(this.u.blur,document.body.classList.contains('lite')?0:clamp((ride.running?ride.v:0)/12,0,1)*0.012);
     gl.drawArrays(gl.TRIANGLES,0,6);
   }
 };
@@ -1320,8 +1363,27 @@ async function useWorkout(w,planRef,key){
   selKey=key||null;workout=w;workout.planRef=planRef||null;renderWorkoutList();updateFoot();
   $('#wk').style.display='block';$('#wkTitle').textContent=workout.name+' – '+Math.round(workout.dur/60)+' min';drawWorkout($('#wkCanvas'),workout,0);
   if(planRef&&planRef.ergHint!=null)$('#ergChk').checked=planRef.ergHint;
-  if($('#wAuto').checked){try{await genFromUI({mode:'loop',km:estimateKm(workout,workout.prof),prof:workout.prof})}catch(e){toast(e.message,8000)}}
+  if($('#wAuto').checked)await askStartAndGen(workout);
   else toast(`Séance « ${workout.name} » sélectionnée`);
+}
+// Demande le point de départ puis crée une boucle dont la durée correspond à la séance
+function askStartAndGen(w){
+  return new Promise(res=>{
+    const M=$('#startAsk'),km=prof=>estimateKm(w,prof==='auto'?w.prof:prof);
+    const info=()=>{$('#saKm').textContent=`Circuit d'environ ${km($('#saProf').value)} km, pour ${Math.round(w.dur/60)} min à ~${Math.round(wkAvgPower(w))} W de moyenne. Si le circuit se termine avant la séance, on repart pour un tour.`};
+    $('#saInfo').textContent=`Séance « ${w.name} ». L'app crée une boucle qui part et revient à ce point, de la bonne durée.`;
+    $('#saStart').value=$('#rStart').value||S.start||'';$('#saProf').value='auto';info();$('#saProf').onchange=info;
+    $('#saGeo').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{$('#saStart').value=`${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`},e=>toast('Géolocalisation refusée : '+e.message));
+    M.classList.remove('hide');
+    $('#saSkip').onclick=()=>{M.classList.add('hide');toast(`Séance « ${w.name} » sélectionnée`);res()};
+    $('#saGo').onclick=async()=>{
+      const q=$('#saStart').value.trim();if(!q){toast('Indiquez un point de départ');return}
+      if(q!==$('#rStart').value){$('#rStart').value=q;S.start=q;S.startLL=null;saveProfile()}
+      M.classList.add('hide');const pr=$('#saProf').value==='auto'?w.prof:$('#saProf').value;
+      try{await genFromUI({mode:'loop',km:km($('#saProf').value),prof:pr});$('#bClose').click()}catch(e){toast(e.message,8000)}
+      res();
+    };
+  });
 }
 function flatSpeed(P){const m=S.weight+S.bike;let lo=0,hi=25;for(let i=0;i<40;i++){const v=(lo+hi)/2;const need=v*(m*9.81*S.crr+0.5*1.2*S.cda*v*v)/0.97;if(need>P)hi=v;else lo=v}return lo}
 function estimateKm(w,prof){const v=flatSpeed(wkAvgPower(w));const k={plat:1,vallonne:.85,montagne:.68}[prof]||.85;return Math.max(8,Math.round(v*w.dur*k/1000))}
@@ -1468,7 +1530,7 @@ function updateClimbPanel(){
 
 /* ============ Simulation & enregistrement ============ */
 const ride={};
-function resetRide(){Object.assign(ride,{running:false,dist:0,v:0,time:0,asc:0,lastEle:null,rec:[],lastRec:0,started:null,wkT:0,laps:0,eSum:0,cadSum:0,cadT:0,hrSum:0,hrT:0,vmax:0,p3:[],np:null});ann={};$('#bStart').textContent='▶ Démarrer';svLastD=-1e9}
+function resetRide(){if(workout)workout._askedEnd=false;PV.hist=[];Object.assign(ride,{extend:false,running:false,dist:0,v:0,time:0,asc:0,lastEle:null,rec:[],lastRec:0,started:null,wkT:0,laps:0,eSum:0,cadSum:0,cadT:0,hrSum:0,hrT:0,vmax:0,p3:[],np:null});ann={};$('#bStart').textContent='▶ Démarrer';svLastD=-1e9}
 resetRide();
 function currentPower(){if(demo)return +$('#demoP').value;if(BT.connected&&performance.now()-BT.ts<3000)return Math.max(0,BT.power);return 0}
 function currentCad(){if(demo)return currentPower()>0?((workout&&wkTargetAt(workout,ride.wkT)?.s.cad)||88):0;return performance.now()-BT.cadTs<3000?BT.cad:0}
@@ -1486,7 +1548,7 @@ function tick(){
     ride.dist+=ride.v*dt;ride.vmax=Math.max(ride.vmax,ride.v);
     if(ride.v>0.3||P>0){ride.time+=dt;ride.wkT+=dt;ride.eSum+=P*dt;const c=currentCad();if(c>0){ride.cadSum+=c*dt;ride.cadT+=dt}const h=currentHr();if(h){ride.hrSum+=h*dt;ride.hrT+=dt}}
     if(ride.dist>=route.total){
-      if(workout&&ride.wkT<workout.dur){ride.dist-=route.total;ride.laps++;ride.lastEle=null;svLastD=-1e9;ann={};toast('Fin du parcours : on repart pour un tour pour finir la séance')}
+      if((workout&&ride.wkT<workout.dur)||ride.extend){ride.dist-=route.total;ride.laps++;ride.lastEle=null;svLastD=-1e9;ann={};toast(ride.extend?'Fin du circuit : on repart pour un tour (■ Terminer quand vous voulez)':'Fin du parcours : on repart pour un tour pour finir la séance')}
       else{ride.dist=route.total;finishRide();return}
     }
     const e=posAt(ride.dist).ele;if(ride.lastEle!=null&&e>ride.lastEle)ride.asc+=e-ride.lastEle;ride.lastEle=e;
@@ -1527,7 +1589,10 @@ function updateHUD(){
     if(t){const tw=Math.round(t.p*S.ftp);$('#wkLabel').textContent=t.s.label+(t.s.cad?` · ${t.s.cad} rpm`:'');$('#wkTarget').textContent=tw+' W';$('#wkTarget').style.color=zoneCol(t.p);
       $('#wkRemain').textContent=`${fmtTime(t.remain)} · fin ${fmtTime(workout.dur-ride.wkT)}`;
       const dlt=Math.round(p3-tw);$('#wkDelta').textContent=$('#ergChk').checked?'ERG':(dlt>0?'+':'')+dlt+' W';$('#wkDelta').style.color=Math.abs(dlt)<tw*0.05?'var(--ok)':'var(--acc)'}
-    else{$('#wkLabel').textContent='Séance terminée ✅ – roulez libre';$('#wkTarget').textContent='–';$('#wkDelta').textContent='';
+    else{$('#wkLabel').textContent=ride.extend?'Prolongation libre 🚴':'Séance terminée ✅ – roulez libre';
+      if(!workout._askedEnd&&ride.running){workout._askedEnd=true;
+        $('#weTxt').textContent=`Bravo ! ${Math.round(workout.dur/60)} min de « ${workout.name} » réalisées. Vous pouvez terminer maintenant, ou continuer à rouler librement sur le circuit (il repart pour un tour si besoin) et terminer quand vous voulez.`;
+        $('#wkEnd').classList.remove('hide')}$('#wkTarget').textContent='–';$('#wkDelta').textContent='';
       if(workout.planRef&&S.plan&&!workout._marked){workout._marked=true;const r=workout.planRef;if(S.plan.weeks[r.wi]&&S.plan.weeks[r.wi][r.si]){S.plan.weeks[r.wi][r.si].done=true;saveProfile();renderPlan()}}
       if($('#ergChk').checked)$('#ergChk').checked=false}}
   if(miniMarker&&route&&now-mapT>1000){mapT=now;mapSetPos(posAt(ride.dist),!G&&(ride.running||PV.big))}
@@ -1734,6 +1799,47 @@ async function stravaApi(path,opt={}){
   if(!r.ok){let m=r.status;try{const j=await r.json();m=j.message+(j.errors?' '+JSON.stringify(j.errors):'')}catch(e){}throw new Error('Strava : '+m)}
   return r;
 }
+/* ============ Photo souvenir : une vraie photo du parcours + les chiffres de la sortie ============
+   (l'API Strava ne permet pas aux applications d'ajouter des photos : on fabrique l'image, l'utilisateur l'ajoute en 2 gestes) */
+async function souvenirPick(){
+  const H=(PV.hist||[]).filter(x=>!PV.bad.has(x.pic.id));
+  if(H.length){H.sort((a,b)=>b.ele-a.ele);return H[Math.min(H.length-1,Math.floor(H.length*0.05))]}   // près du point le plus haut
+  // mode Google ou aucune photo libre vue : on cherche une photo Panoramax près du point le plus haut de la sortie
+  const r=lastSummary.rec;let k=0;r.forEach((x,i)=>{if(x.ele>r[k].ele)k=i});const c=r[k],n=r[Math.min(r.length-1,k+5)];
+  for(const e of [0.0015,0.004,0.01]){
+    const b=[c.lon-e,c.lat-e,c.lon+e,c.lat+e].map(x=>x.toFixed(5)).join(',');let L=[];
+    for(const h of ['api.panoramax.xyz','panoramax.openstreetmap.fr','panoramax.ign.fr']){try{const j=await getJSON(`https://${h}/api/search?bbox=${b}&limit=40`,9000);L=(j.features||[]);if(L.length)break}catch(_){}}
+    L=L.filter(f=>f.assets&&(f.assets.sd||f.assets.hd)&&f.geometry);
+    if(L.length){L.sort((a,b2)=>hav(c,{lat:a.geometry.coordinates[1],lon:a.geometry.coordinates[0]})-hav(c,{lat:b2.geometry.coordinates[1],lon:b2.geometry.coordinates[0]}));
+      const f=L[0],pr=f.properties||{};
+      return{pic:{url:(f.assets.sd||f.assets.hd).href,hd:f.assets.hd&&f.assets.hd.href,pano:((pr['pers:interior_orientation']||{}).field_of_view||0)>=359,az:pr['view:azimuth']??0,by:pr['geovisio:producer']||'',lic:pr.license||'',src:'Panoramax'},h:bearing(c,n)}}
+  }
+  return null;
+}
+async function souvenir(){
+  if(!lastSummary)return;toast('Préparation de la photo souvenir…',15000);
+  try{
+    const ph=await souvenirPick();if(!ph)throw new Error('aucune photo de rue disponible sur ce parcours');
+    let im=new Image();im.crossOrigin='anonymous';im.src=ph.pic.hd||ph.pic.url;try{await im.decode()}catch(e){im=new Image();im.crossOrigin='anonymous';im.src=ph.pic.url;await im.decode()}
+    const W=1600,H=1200,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+    if(ph.pic.pano){ // 360° : on découpe la vue dans le sens de la marche (90° de large)
+      const iw=im.naturalWidth,ih=im.naturalHeight,sw=iw/4,sh=sw*H/W,cx=((((ph.h-(ph.pic.az||0))%360+540)%360-180)/360+0.5)*iw;
+      let sx=cx-sw/2;const sy=ih/2-sh*0.55;
+      for(const off of [-iw,0,iw]){const a=Math.max(sx+off,0),b=Math.min(sx+off+sw,iw);if(b>a)x.drawImage(im,a,sy,b-a,sh,(a-sx-off)/sw*W,0,(b-a)/sw*W,H)}
+    }else{const r=Math.max(W/im.naturalWidth,H/im.naturalHeight),w=im.naturalWidth*r,h=im.naturalHeight*r;x.drawImage(im,(W-w)/2,(H-h)/2,w,h)}
+    const g=x.createLinearGradient(0,H*0.55,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.82)');x.fillStyle=g;x.fillRect(0,H*0.5,W,H*0.5);
+    const st=lastSummary.h.stats,F='-apple-system,Segoe UI,Roboto,sans-serif';
+    x.fillStyle='#ff7a1a';x.font=`700 34px ${F}`;x.fillText('StreetRide',56,H-250);
+    x.fillStyle='#fff';x.font=`700 58px ${F}`;let t=(route&&route.name)||lastSummary.name;t=t.replace(/ – [\d,]+ km.*$/,'');while(x.measureText(t).width>W-112)t=t.slice(0,-2);x.fillText(t,56,H-175);
+    x.font=`600 46px ${F}`;x.fillText([fr(st.dist/1000)+' km',st.asc+' m D+',fmtTime(st.time),st.avgP+' W moy.'].join('   ·   '),56,H-100);
+    x.fillStyle='rgba(255,255,255,.75)';x.font=`400 22px ${F}`;const at=`📷 ${ph.pic.src}${ph.pic.by?' · '+ph.pic.by:''}${ph.pic.lic?' · '+ph.pic.lic:''}`;x.fillText(at,W-56-x.measureText(at).width,H-40);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',0.9));const name=`StreetRide_${stamp()}.jpg`,file=new File([blob],name,{type:'image/jpeg'});
+    $('#toast').style.display='none';
+    if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'StreetRide'});return}catch(e){if(e.name==='AbortError')return}}
+    download(name,blob);toast('Photo souvenir enregistrée. Dans l\'app Strava : activité → ✏️ Modifier → Ajouter des photos.',9000);
+  }catch(e){toast('Photo souvenir impossible : '+e.message,8000)}
+}
+$('#bSouv').onclick=souvenir;
 async function stravaUpload(){
   if(!lastSummary)return;const el=$('#sumStrava');
   try{
@@ -1743,7 +1849,7 @@ async function stravaUpload(){
     let up=await (await stravaApi('/uploads',{method:'POST',body:fd})).json();
     for(let i=0;i<15&&!up.activity_id&&!up.error;i++){await new Promise(r=>setTimeout(r,2000));up=await (await stravaApi('/uploads/'+up.id)).json()}
     if(up.error)throw new Error(up.error);
-    if(up.activity_id)el.innerHTML=`✅ Envoyé sur Strava : <a href="${STRAVA}/activities/${up.activity_id}" target="_blank" style="color:#fc4c02">voir l'activité</a>`;
+    if(up.activity_id)el.innerHTML=`✅ Envoyé sur Strava : <a href="${STRAVA}/activities/${up.activity_id}" target="_blank" style="color:#fc4c02">voir l'activité</a>. Pour y mettre une photo du parcours : « 📸 Photo souvenir », puis dans l'app Strava, l'activité → ✏️ Modifier → Ajouter des photos.`;
     else el.textContent='Envoyé, Strava est encore en train de traiter le fichier.';
   }catch(e){el.textContent='❌ '+e.message+' (vous pouvez télécharger le FIT et l\'importer à la main)'}
 }
@@ -1888,6 +1994,8 @@ $('#ergChk').onchange=()=>{BT.lastGrade=null;BT.lastErg=null};
 $('#bMenu').onclick=()=>openMenu();
 $('#bClose').onclick=()=>{$('#menu').classList.add('hide');drawProfileBg();drawProfile()};
 $('#bStart').onclick=startPause;
+$('#weStop').onclick=()=>{$('#wkEnd').classList.add('hide');if(ride.rec.length)finishRide()};
+$('#weMore').onclick=()=>{$('#wkEnd').classList.add('hide');ride.extend=true;$('#ergChk').checked=false;toast('Prolongation : le home trainer suit à nouveau la pente. ■ Terminer quand vous voulez.',6000)};
 $('#bStop').onclick=()=>{if(ride.rec.length)finishRide();else resetRide()};
 $('#bTrainer').onclick=connectTrainer;
 $('#bTrTest').onclick=testResistance;
