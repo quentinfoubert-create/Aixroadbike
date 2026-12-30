@@ -1692,7 +1692,10 @@ function renderStrava(){
   const st=S.strava;
   $('#stravaState').innerHTML=st?`<span class="ok">✅ Connecté</span> pour <b>${esc(S.name)}</b>${st.athlete?` (compte Strava : ${esc(st.athlete)})`:''}.`:`<span class="ko">Non connecté</span> pour <b>${esc(S.name)}</b>.`+(location.protocol==='file:'?' ⚠️ L\'app est ouverte en file:// : Strava exige une adresse http://localhost ou https.':'')+(!stravaId()?' Faites d\'abord la configuration ci-dessous.':'');
 }
-$('#bStSave').onclick=()=>{GS.stravaId=$('#stId').value.trim();GS.stravaSecret=$('#stSecret').value.trim();saveGlobal();renderStrava();toast('Configuration Strava enregistrée')};
+$('#bStSave').onclick=()=>{const id=$('#stId').value.replace(/\s/g,''),sec=$('#stSecret').value.replace(/\s/g,'');
+  if(id&&!/^\d{3,9}$/.test(id)){toast('Le Client ID Strava est un nombre (ex. 123456). Vérifiez que vous n\'avez pas collé le Secret à sa place.',9000);return}
+  if(sec&&!/^[0-9a-f]{40}$/i.test(sec)){toast('Le Client Secret Strava fait 40 caractères (chiffres et lettres a-f). Recopiez-le avec le bouton « Afficher » de Strava.',9000);return}
+  GS.stravaId=id;GS.stravaSecret=sec;saveGlobal();renderStrava();toast('Configuration Strava enregistrée')};
 const stravaId=()=>GS.stravaId||CFG.stravaClientId;
 const stravaViaServer=()=>!GS.stravaSecret&&!!CFG.stravaClientId&&!!sb&&!GS.stravaId;
 async function stravaTokenRequest(params){
