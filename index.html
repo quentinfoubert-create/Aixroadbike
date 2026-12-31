@@ -57,6 +57,15 @@ label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #wkTitle{font-weight:700;margin-bottom:4px;font-size:14px}
 #wkNow{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}
 #wkTarget{font-size:30px;font-weight:800}
+#wkGauge{margin-top:8px;display:none}
+#wkGauge .gbar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#3498db 0%,#2c3e50 35%,#2c3e50 65%,#e74c3c 100%);overflow:visible}
+#wkGauge .gok{position:absolute;left:41.7%;width:16.6%;top:0;bottom:0;background:#2ecc71;border-radius:3px}
+#wkGauge i{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;background:#fff;border-radius:2px;box-shadow:0 0 6px rgba(0,0,0,.6);transition:left .25s linear}
+#wkState{font-weight:800;margin-top:6px;font-size:15px}
+.syn table{width:100%;border-collapse:collapse;font-size:13px}.syn td,.syn th{padding:4px 6px;text-align:left;border-bottom:1px solid var(--line)}
+.syn .scroll{max-height:240px;overflow:auto;margin-top:6px}.syn .pb{height:8px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;min-width:70px}.syn .pb i{display:block;height:100%}
+.syn .zones{display:flex;height:22px;border-radius:6px;overflow:hidden;margin:6px 0 2px}.syn .zones span{display:flex;align-items:center;justify-content:center;font-size:11px;color:#111;font-weight:700;overflow:hidden}
+.syn .score{font-size:34px;font-weight:800}
 #wkDelta{font-size:15px;font-weight:700}
 #minimap{position:absolute;right:10px;bottom:152px;width:250px;height:180px;border-radius:12px;overflow:hidden;border:2px solid var(--line);background:#1b1f27;z-index:1}
 #minimap.big{left:0;top:0;right:0;bottom:0;width:auto!important;height:auto!important;border-radius:0;border:0}
@@ -203,6 +212,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 
 <div id="wk"><div id="wkTitle"></div><canvas id="wkCanvas"></canvas>
   <div id="wkNow"><div><div id="wkLabel" class="hint"></div><div id="wkTarget">–</div></div><div style="text-align:right"><div id="wkRemain" class="hint"></div><div id="wkDelta"></div></div></div>
+  <div id="wkGauge"><div class="gbar"><span class="gok"></span><i id="wkCursor"></i></div><div id="wkState"></div><div id="wkStat" class="hint"></div></div>
 </div>
 
 <div id="minimap"></div>
@@ -444,7 +454,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 <div id="wkEnd" class="modal hide"><div class="card" style="max-width:460px"><div class="tabc">
   <h2 style="margin-top:0">Séance terminée ✅</h2><p id="weTxt" class="hint"></p>
 </div><div class="foot"><button id="weStop">■ Terminer la sortie</button><span class="sp"></span><button id="weMore" class="pri">Prolonger en sortie libre →</button></div></div></div>
-<div id="summary" class="modal hide"><div class="card"><div class="tabc"><h2 style="margin-top:0">Sortie terminée 🎉</h2><div class="kv" id="sumKv"></div>
+<div id="summary" class="modal hide"><div class="card"><div class="tabc"><h2 style="margin-top:0">Sortie terminée 🎉</h2><div class="kv" id="sumKv"></div><div id="sumWk" class="syn"></div>
 <div id="sumStrava" class="hint"></div></div>
 <div class="foot"><button id="bSumStrava" class="strava">Envoyer sur Strava</button><button id="bSouv">📸 Photo souvenir</button><button id="bSumIv" style="display:none">Envoyer sur intervals.icu</button><button id="bFit" class="pri">⬇ FIT (Coros, Strava, Garmin)</button><button id="bTcx">⬇ TCX</button><button id="bSumLink" class="cloudOnly">🔗 Copier le lien du défi</button><button id="bSumCh">🤝 Fichier défi</button><span class="sp"></span><button id="bSumClose">Fermer</button></div></div></div>
 
@@ -1554,7 +1564,7 @@ function updateClimbPanel(){
 
 /* ============ Simulation & enregistrement ============ */
 const ride={};
-function resetRide(){if(workout)workout._askedEnd=false;PV.hist=[];Object.assign(ride,{extend:false,running:false,dist:0,v:0,time:0,asc:0,lastEle:null,rec:[],lastRec:0,started:null,wkT:0,laps:0,eSum:0,cadSum:0,cadT:0,hrSum:0,hrT:0,vmax:0,p3:[],np:null});ann={};$('#bStart').textContent='▶ Démarrer';svLastD=-1e9}
+function resetRide(){if(workout)workout._askedEnd=false;PV.hist=[];Object.assign(ride,{wkS:{},zT:[0,0,0,0,0,0],extend:false,running:false,dist:0,v:0,time:0,asc:0,lastEle:null,rec:[],lastRec:0,started:null,wkT:0,laps:0,eSum:0,cadSum:0,cadT:0,hrSum:0,hrT:0,vmax:0,p3:[],np:null});ann={};$('#bStart').textContent='▶ Démarrer';svLastD=-1e9}
 resetRide();
 function currentPower(){if(demo)return +$('#demoP').value;if(BT.connected&&performance.now()-BT.ts<3000)return Math.max(0,BT.power);return 0}
 function currentCad(){if(demo)return currentPower()>0?((workout&&wkTargetAt(workout,ride.wkT)?.s.cad)||88):0;return performance.now()-BT.cadTs<3000?BT.cad:0}
@@ -1577,6 +1587,17 @@ function tick(){
     }
     const e=posAt(ride.dist).ele;if(ride.lastEle!=null&&e>ride.lastEle)ride.asc+=e-ride.lastEle;ride.lastEle=e;
     const tgt=workout?wkTargetAt(workout,ride.wkT):null;
+    if(ride.v>0.3||P>0){
+      const zi=[.56,.76,.9,1.05,1.2].findIndex(z=>P/S.ftp<z);ride.zT[zi<0?5:zi]+=dt;
+      if(tgt){const i=workout.segs.indexOf(tgt.s),st=ride.wkS[i]||(ride.wkS[i]={n:0,nc:0,sum:0,in:0,hi:0,lo:0});
+        const p3=ride.p3.reduce((a,b)=>a+b[1],0)/Math.max(1,ride.p3.length),tw=tgt.p*S.ftp,tol=Math.max(tw*0.05,8);
+        st.n+=dt;st.sum+=P*dt;
+        if(ride.wkT-tgt.s.t0>=5&&tgt.remain>0){st.nc+=dt;   // 5 s de grâce en début de bloc (montée ou descente en puissance)
+        if(p3>tw+tol){if(tgt.p<0.6&&p3<=tw*1.15)st.in+=dt;else st.hi+=dt}   // en récupération, un peu au-dessus reste correct
+        else if(p3<tw-tol){if(tgt.p<0.6)st.in+=dt;else st.lo+=dt}          // en récupération, en dessous est correct
+        else st.in+=dt;
+      }}
+    }
     if($('#ergChk').checked&&tgt)sendErg(tgt.p*S.ftp);
     else sendGrade(gradeAt(ride.dist)*100*S.difficulty/100);
     if(now-ride.lastRec>=1000){ride.lastRec=now;const p=posAt(ride.dist);
@@ -1612,8 +1633,15 @@ function updateHUD(){
   if(workout){const t=wkTargetAt(workout,ride.wkT);drawWorkout($('#wkCanvas'),workout,Math.min(ride.wkT,workout.dur));
     if(t){const tw=Math.round(t.p*S.ftp);$('#wkLabel').textContent=t.s.label+(t.s.cad?` · ${t.s.cad} rpm`:'');$('#wkTarget').textContent=tw+' W';$('#wkTarget').style.color=zoneCol(t.p);
       $('#wkRemain').textContent=`${fmtTime(t.remain)} · fin ${fmtTime(workout.dur-ride.wkT)}`;
+      {const r=tw>0?p3/tw:1,g=$('#wkGauge');g.style.display='block';$('#wkCursor').style.left=clamp((r-0.7)/0.6*100,0,100)+'%';
+       const tol=Math.max(tw*0.05,8),rec=t.p<0.6,ws=$('#wkState');
+       if(p3<5){ws.textContent='Pédalez !';ws.style.color='var(--fg)'}
+       else if(p3>tw+tol&&!(rec&&p3<=tw*1.15)){ws.textContent='▲ Trop fort : relâchez un peu';ws.style.color='#e74c3c'}
+       else if(p3<tw-tol&&!rec){ws.textContent='▼ Trop faible : poussez un peu';ws.style.color='#3498db'}
+       else{ws.textContent='✅ Dans la cible';ws.style.color='#2ecc71'}
+       const st=ride.wkS[workout.segs.indexOf(t.s)];$('#wkStat').textContent=st&&st.nc>3?`Ce bloc : ${Math.round(st.in/st.nc*100)} % dans la cible · moy. ${Math.round(st.sum/st.n)} W`:'';}
       const dlt=Math.round(p3-tw);$('#wkDelta').textContent=$('#ergChk').checked?'ERG':(dlt>0?'+':'')+dlt+' W';$('#wkDelta').style.color=Math.abs(dlt)<tw*0.05?'var(--ok)':'var(--acc)'}
-    else{$('#wkLabel').textContent=ride.extend?'Prolongation libre 🚴':'Séance terminée ✅ – roulez libre';
+    else{$('#wkGauge').style.display='none';$('#wkLabel').textContent=ride.extend?'Prolongation libre 🚴':'Séance terminée ✅ – roulez libre';
       if(!workout._askedEnd&&ride.running){workout._askedEnd=true;
         $('#weTxt').textContent=`Bravo ! ${Math.round(workout.dur/60)} min de « ${workout.name} » réalisées. Vous pouvez terminer maintenant, ou continuer à rouler librement sur le circuit (il repart pour un tour si besoin) et terminer quand vous voulez.`;
         $('#wkEnd').classList.remove('hide')}$('#wkTarget').textContent='–';$('#wkDelta').textContent='';
@@ -1637,6 +1665,27 @@ async function startPause(){
   else{$('#bStart').textContent='▶ Reprendre';if(BT.connected&&!$('#ergChk').checked)sendGrade(0)}
 }
 let lastSummary=null;
+// Synthèse de puissance : respect de la séance, bloc par bloc, et temps passé dans chaque zone
+function powerSynth(){
+  let html='',score=null;const zc=['#7f8c8d','#3498db','#2ecc71','#f1c40f','#e67e22','#e74c3c'],zn=['Z1 Récup','Z2 Endurance','Z3 Tempo','Z4 Seuil','Z5 VO2','Z6 Anaérobie'];
+  if(workout&&ride.wkS&&Object.keys(ride.wkS).length){
+    let N=0,I=0,rows='';
+    workout.segs.forEach((sg,i)=>{const st=ride.wkS[i];if(!st||st.nc<3)return;
+      const tw=Math.round((sg.p0+sg.p1)/2*S.ftp),avg=Math.round(st.sum/st.n),pc=Math.round(st.in/st.nc*100),w=sg.d>=60||sg.p0>=0.6?1:0.5;
+      N+=st.nc*w;I+=st.in*w;
+      const col=pc>=85?'#2ecc71':pc>=65?'#f1c40f':'#e74c3c',dir=st.hi>st.lo*1.5&&st.hi>st.nc*0.15?' ▲':st.lo>st.hi*1.5&&st.lo>st.nc*0.15?' ▼':'';
+      rows+=`<tr><td>${esc(sg.label||'Bloc')}</td><td>${fmtTime(st.n)}</td><td>${sg.p0!==sg.p1?Math.round(sg.p0*S.ftp)+'→'+Math.round(sg.p1*S.ftp):tw} W</td><td style="color:${zoneCol(avg/S.ftp)}"><b>${avg} W</b>${dir}</td><td><div class="pb"><i style="width:${pc}%;background:${col}"></i></div></td><td><b style="color:${col}">${pc} %</b></td></tr>`});
+    if(N>0){score=Math.round(I/N*100);const col=score>=85?'#2ecc71':score>=65?'#f1c40f':'#e74c3c';
+      const msg=score>=90?'Séance parfaitement tenue 👏':score>=75?'Séance bien respectée 👍':score>=55?'Séance partiellement respectée':'Séance difficile à tenir : cible peut-être trop haute (FTP à vérifier ?)';
+      html+=`<h3 style="margin:14px 0 4px">Synthèse de puissance</h3><div class="row" style="align-items:baseline;gap:10px"><span class="score" style="color:${col}">${score} %</span><span>du temps dans la cible · ${msg}</span></div>
+      <div class="scroll"><table><tr><th>Bloc</th><th>Durée</th><th>Cible</th><th>Moy.</th><th colspan="2">Dans la cible</th></tr>${rows}</table></div>
+      <p class="hint">Cible tenue = puissance (moyenne sur 3 s) à ±5 % de la consigne, hors 5 premières secondes de chaque bloc. En récupération, être en dessous compte comme bon. ▲ souvent trop fort, ▼ souvent trop faible.</p>`}
+  }
+  const T=(ride.zT||[]).reduce((a,b)=>a+b,0);
+  if(T>30){html+=`<h3 style="margin:12px 0 0">Temps par zone de puissance</h3><div class="zones">${ride.zT.map((t,i)=>t/T>0.005?`<span style="flex:${t};background:${zc[i]}" title="${zn[i]}">${t/T>0.07?Math.round(t/T*100)+'%':''}</span>`:'').join('')}</div>
+    <div class="hint">${ride.zT.map((t,i)=>t>0?`<span style="color:${zc[i]}">■</span> ${zn[i]} ${fmtTime(t)}`:'').filter(Boolean).join(' · ')}</div>`}
+  return{html,score};
+}
 function finishRide(){
   ride.running=false;$('#bStart').textContent='▶ Démarrer';try{wakeLock&&wakeLock.release()}catch(e){}
   if(ride.rec.length<10){toast('Sortie trop courte pour être enregistrée');return}
@@ -1648,6 +1697,8 @@ function finishRide(){
   if(ghost){const gEnd=ghost.d[ghost.d.length-1],gT=ghost.t[ghost.t.length-1];
     if(dist>=gEnd-1){const myT=r.find(x=>x.dist>=gEnd-1)?.mt??ride.time;const diff=gT-myT;kv['vs '+ghost.name]=(diff>=0?'gagné de ':'perdu de ')+fmtTime(Math.abs(diff))}
     else kv['vs '+ghost.name]='défi non terminé'}
+  const syn=powerSynth();if(syn.score!=null){kv['Respect de la séance']=syn.score+' %';stats.wkScore=syn.score}
+  $('#sumWk').innerHTML=syn.html;
   $('#sumKv').innerHTML=Object.entries(kv).map(([k,v])=>`<div><span class="hint">${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
   const fin=r.find(x=>x.dist>=route.total-20);stats.finish=fin?Math.round(fin.mt):null;
   const h={date:Date.now(),by:S.name,route:route.compact||compactRoute(route),routeId:route.cloudId,ghost:ghostTrace(r),workout:workout?{key:workout.key,level:workout.level}:null,stats};
@@ -1728,7 +1779,7 @@ async function ivUpload(silent){
   if(!lastSummary)return;
   try{
     const fd=new FormData();fd.append('file',new Blob([toFIT(lastSummary.rec,lastSummary.h.stats)],{type:'application/octet-stream'}),'streetride.fit');
-    const q=new URLSearchParams({name:lastSummary.name,description:'Sortie home trainer StreetRide',external_id:'streetride-'+lastSummary.h.date});
+    const q=new URLSearchParams({name:lastSummary.name,description:'Sortie home trainer StreetRide'+(lastSummary.h.stats.wkScore!=null?` · séance respectée à ${lastSummary.h.stats.wkScore} %`:''),external_id:'streetride-'+lastSummary.h.date});
     const ev=workout&&workout.ivEvent;if(ev)q.set('paired_event_id',ev);
     await ivApi('/athlete/0/activities?'+q,{method:'POST',body:fd});
     lastSummary.ivDone=true;$('#bSumIv').textContent='✅ Envoyé sur intervals.icu';$('#bSumIv').disabled=true;
@@ -1869,7 +1920,7 @@ async function stravaUpload(){
   try{
     el.textContent='Envoi vers Strava…';
     const fd=new FormData();fd.append('file',new Blob([toFIT(lastSummary.rec,lastSummary.h.stats)],{type:'application/octet-stream'}),'streetride.fit');
-    fd.append('data_type','fit');fd.append('name',lastSummary.name);fd.append('description','Sortie home trainer StreetRide');fd.append('trainer','1');fd.append('external_id','streetride-'+lastSummary.h.date);
+    fd.append('data_type','fit');fd.append('name',lastSummary.name);fd.append('description','Sortie home trainer StreetRide'+(lastSummary.h.stats.wkScore!=null?` · séance respectée à ${lastSummary.h.stats.wkScore} %`:''));fd.append('trainer','1');fd.append('external_id','streetride-'+lastSummary.h.date);
     let up=await (await stravaApi('/uploads',{method:'POST',body:fd})).json();
     for(let i=0;i<15&&!up.activity_id&&!up.error;i++){await new Promise(r=>setTimeout(r,2000));up=await (await stravaApi('/uploads/'+up.id)).json()}
     if(up.error)throw new Error(up.error);

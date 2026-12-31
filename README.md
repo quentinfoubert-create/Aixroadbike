@@ -28,6 +28,7 @@ Application web pour rouler sur son home trainer **dans les vraies rues**, avec 
 - **Photo souvenir** : une vraie photo du parcours avec les chiffres de la sortie, à ajouter à l’activité Strava (l’API Strava ne permet pas d’ajouter des photos automatiquement).
 - **Séances intervals.icu** : l’app demande le point de départ, crée une boucle de la bonne durée, et propose de prolonger en sortie libre à la fin.
 - **ERG logiciel** : pour les home trainers pilotés seulement par niveau de résistance (Domyos…), l’app ajuste le niveau en continu pour tenir la puissance cible des séances. Activé d’office pour les séances intervals.icu.
+- **Cible de puissance en direct et synthèse** : jauge « dans la cible / trop fort / trop faible » pendant chaque bloc, puis en fin de sortie le respect de la séance bloc par bloc et le temps passé dans chaque zone.
 - **Installable** sur tablette ou téléphone Android (« Ajouter à l'écran d'accueil »).
 
 **Navigateurs** : Chrome ou Edge sur PC, Mac et Android. Sur iPhone et iPad, Safari et Chrome n'ont pas le Bluetooth web (blocage Apple) : utiliser l'app gratuite **Bluefy – Web BLE Browser** (App Store), qui l'ajoute.
