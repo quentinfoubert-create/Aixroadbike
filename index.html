@@ -26,7 +26,7 @@ label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
 #ytBox{position:absolute;inset:0;background:#000;display:none;pointer-events:none}#ytBox iframe{width:100%;height:100%;border:0}
 body.yt #sv,body.yt #pvAttr,body.yt #noPano{display:none!important}body.yt #ytBox{display:block}
-#ytCtl{position:absolute;right:190px;bottom:176px;display:none;gap:6px;align-items:center;background:rgba(10,12,16,.72);border:1px solid var(--pb);border-radius:12px;padding:5px 8px;font-size:12px;z-index:5}
+#ytCtl{position:absolute;left:50%;transform:translateX(-50%);top:100px;display:none;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 440px);gap:6px;align-items:center;background:rgba(10,12,16,.72);border:1px solid var(--pb);border-radius:12px;padding:5px 8px;font-size:12px;z-index:5}
 body.yt #ytCtl{display:flex}
 #ytTap{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:none;z-index:6;pointer-events:none;background:var(--acc);color:#111;font-weight:800;font-size:20px;text-align:center;padding:14px 22px;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:pulse 1.2s infinite alternate}
 #ytTap small{font-weight:600;font-size:12px}
@@ -199,7 +199,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 <div id="sv" style="display:none"></div>
 <div id="ytBox"><div id="ytPlayer"></div></div>
 <div id="ytTap">👆 Touchez la vidéo pour l'activer<br><small>iPad : la 1re lecture doit venir de votre doigt, ensuite la vidéo suit votre vitesse toute seule</small></div>
-<div id="ytCtl"><span>🎬 Synchro vidéo</span><button data-o="-5">−5 s</button><button data-o="-1">−1 s</button><b id="ytOff">0 s</b><span id="ytSt" class="hint" style="margin-left:6px"></span><button data-o="1">+1 s</button><button data-o="5">+5 s</button></div>
+<div id="ytCtl"><span>🎬 Synchro vidéo</span><button data-o="-5">−5 s</button><button data-o="-1">−1 s</button><b id="ytOff">0 s</b><span id="ytSt" class="hint" style="margin-left:6px"></span><button id="ytT">⏱ Début / sommet</button><button data-o="1">+1 s</button><button data-o="5">+5 s</button></div>
 <div id="shade"></div>
 <div id="noPano">Pas de photo de rue ici, on continue…</div>
 <div id="pvAttr"></div>
@@ -991,10 +991,7 @@ function renderVids(){
   box.innerHTML=VIDS.list.map((v,i)=>`<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt=""><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.sync?'synchro GPS':'synchro proportionnelle'} · début ${mmss(v.off||0)}${v.end?' · fin '+mmss(v.end):''}</div></div><span class="sp"></span>
     <button class="pri sm" style="width:auto;padding:6px 10px" data-vp="${i}">▶ Charger</button><button class="sm" style="width:auto;padding:6px 10px" data-vt="${i}" title="Régler le début et la fin">⏱</button><button class="sm" style="width:auto;padding:6px 10px" data-vx="${i}" title="Partager">⬇</button><button class="sm" style="width:auto;padding:6px 10px" data-vd="${i}" title="Supprimer">🗑</button></div>`).join('');
   box.querySelectorAll('[data-vp]').forEach(b=>b.onclick=()=>YTM.load(VIDS.list[+b.dataset.vp]));
-  box.querySelectorAll('[data-vt]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vt];
-    const a=prompt('À quel moment de la vidéo le parcours commence-t-il ? (ex. 1:25 ou 85)',mmss(v.off||0));if(a==null)return;
-    const z=prompt('À quel moment arrive-t-on au sommet ? (ex. 1:32:10, vide = fin de la vidéo)',v.end?mmss(v.end):'');if(z==null)return;
-    v.off=secOf(a)||0;v.end=z.trim()?secOf(z):null;VIDS.save();renderVids();if(YTM.v===v){$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';YTM.lastSeek=0}toast('Réglage enregistré',3000)});
+  box.querySelectorAll('[data-vt]').forEach(b=>b.onclick=()=>vidTiming(VIDS.list[+b.dataset.vt]));
   box.querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vx];download(`StreetRide_video_${v.title.replace(/[^\w\-]+/g,'_').slice(0,40)}.json`,JSON.stringify(Object.assign({type:'streetride-video',v:1},v)),'application/json')});
   box.querySelectorAll('[data-vd]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vd];if(confirm(`Retirer « ${v.title} » de la bibliothèque ?`)){VIDS.list.splice(+b.dataset.vd,1);VIDS.save();renderVids()}});
 }
@@ -1007,12 +1004,20 @@ $('#bVCat').onclick=async()=>{
   box.style.display='block';box.innerHTML='<p class="hint">Chargement…</p>';
   try{VCAT=VCAT||await (await fetch('videos.json')).json()}catch(e){box.innerHTML='<p class="hint">Catalogue indisponible (connexion ?)</p>';return}
   const groups={};VCAT.forEach((v,i)=>(groups[v.cc]=groups[v.cc]||[]).push(i));
-  box.innerHTML=`<p class="hint">Vidéos trouvées sur YouTube, titrées « montée complète » par leurs auteurs, traces GPX calculées par StreetRide sur la route réelle. Je n'ai pas pu regarder les vidéos : au 1er essai, réglez avec ⏱ le moment où la montée commence dans la vidéo et celui où l'on arrive au sommet.</p>`+
+  box.innerHTML=`<p class="hint">Vidéos trouvées sur YouTube, titrées « montée complète » par leurs auteurs, traces GPX calculées par StreetRide sur la route réelle. Je n'ai pas pu regarder les vidéos : au 1er essai, réglez avec le bouton « ⏱ Début / sommet » (barre Synchro vidéo, pendant la sortie) le moment où la montée commence dans la vidéo et celui où l'on arrive au sommet.</p>`+
    Object.entries(groups).map(([cc,ix])=>`<div style="margin-top:8px"><b>${FLAG[cc]||cc}</b>${ix.map(i=>{const v=VCAT[i];return `<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt="" loading="lazy"><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.e0} → ${v.e1} m · ${esc(v.note)}</div></div><span class="sp"></span><a class="sm" style="padding:6px 8px" href="https://youtu.be/${v.yt}" target="_blank" rel="noopener" title="Voir sur YouTube">↗</a><button class="pri sm" style="width:auto;padding:6px 10px" data-vc="${i}">▶ Rouler</button></div>`}).join('')}</div>`).join('');
   box.querySelectorAll('[data-vc]').forEach(b=>b.onclick=async()=>{const c=VCAT[+b.dataset.vc];
     let v=VIDS.list.find(x=>x.yt===c.yt);if(!v)v=await addVideoEntry({yt:c.yt,title:c.title,route:c.route,sync:null,off:0,end:null,cat:1});
-    await YTM.load(v);if(!v.tuned){v.tuned=1;VIDS.save();setTimeout(()=>toast('1re fois avec cette vidéo : réglez le début et la fin de la montée avec ⏱ dans Ma bibliothèque, pour une synchro juste.',9000),7500)}});
+    await YTM.load(v);if(!v.tuned){v.tuned=1;VIDS.save();setTimeout(()=>toast('1re fois avec cette vidéo : touchez « ⏱ Début / sommet » dans la barre Synchro vidéo pour régler le début et le sommet de la montée, pour une synchro juste.',9000),7500)}});
 };
+function vidTiming(v){
+  if(!v)return;let now='';try{if(YTM.v===v&&YTM.P)now=' (la vidéo est en ce moment à '+mmss(YTM.P.getCurrentTime())+')'}catch(e){}
+  const a=prompt('À quel moment de la vidéo la montée commence-t-elle ? Format minutes:secondes, ex. 1:25'+now,mmss(v.off||0));if(a==null)return;
+  const z=prompt('À quel moment arrive-t-on au sommet ? Ex. 1:32:10 (heures:minutes:secondes). Laisser vide = fin de la vidéo'+now,v.end?mmss(v.end):'');if(z==null)return;
+  v.off=secOf(a)||0;v.end=z.trim()?secOf(z):null;VIDS.save();renderVids();
+  if(YTM.v===v){$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';YTM.lastSeek=0;YTM.hold=false;YTM.warned=0}
+  toast(`Enregistré : montée de ${mmss(v.off)} à ${v.end?mmss(v.end):'la fin de la vidéo'}`,4000);
+}
 async function addVideoEntry(o){
   const r=buildRoute(o.route.p.map(a=>({lat:a[0],lon:a[1],ele:a[2]})),o.title);
   o.km=+(r.total/1000).toFixed(1);o.asc=Math.round(r.asc||0);o.id=o.id||('v'+Date.now().toString(36));
@@ -1093,6 +1098,7 @@ const YTM={
   }
 };
 setInterval(()=>{try{YTM.tick()}catch(e){console.warn(e)}},250);
+$('#ytT').onclick=()=>vidTiming(YTM.v);
 document.querySelectorAll('#ytCtl [data-o]').forEach(b=>b.onclick=()=>{const v=YTM.v;if(!v)return;v.off=Math.round((v.off+ +b.dataset.o)*10)/10;$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';VIDS.save();YTM.lastSeek=0});
 const angDiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
 const angDelta=(from,to)=>((to-from)%360+540)%360-180;
