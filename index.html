@@ -335,7 +335,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
     <div class="box">
       <b>🎬 Vidéos YouTube + GPX</b>
       <p class="hint">Une vraie vidéo, filmée en vue cycliste, qui défile à votre vitesse, avec la résistance calculée d'après le GPX. Cherchez sur YouTube une vidéo tournée d'une traite, sans montage (ex. « col du Galibier POV vélo 4K »). Il vous faut aussi la trace de cette même sortie (GPX), souvent donnée en description ou sur Strava.</p>
-      <div class="row"><button id="bVCat" class="pri">🌍 Catalogue : 26 montées filmées dans le monde</button></div>
+      <div class="row"><button id="bVCat" class="pri">🌍 Catalogue : 25 montées filmées dans le monde</button></div>
       <div id="vidCat" style="display:none"></div>
       <b style="display:block;margin-top:10px">Ma bibliothèque</b>
       <div id="vidList"></div>
@@ -1004,11 +1004,11 @@ $('#bVCat').onclick=async()=>{
   box.style.display='block';box.innerHTML='<p class="hint">Chargement…</p>';
   try{VCAT=VCAT||await (await fetch('videos.json')).json()}catch(e){box.innerHTML='<p class="hint">Catalogue indisponible (connexion ?)</p>';return}
   const groups={};VCAT.forEach((v,i)=>(groups[v.cc]=groups[v.cc]||[]).push(i));
-  box.innerHTML=`<p class="hint">Vidéos trouvées sur YouTube, titrées « montée complète » par leurs auteurs, traces GPX calculées par StreetRide sur la route réelle. Je n'ai pas pu regarder les vidéos : au 1er essai, réglez avec le bouton « ⏱ Début / sommet » (barre Synchro vidéo, pendant la sortie) le moment où la montée commence dans la vidéo et celui où l'on arrive au sommet.</p>`+
+  box.innerHTML=`<p class="hint">Vidéos choisies parce que leurs auteurs les décrivent comme une montée complète, filmée du pied au sommet. Traces GPX calculées par StreetRide sur la route réelle. Par défaut, la vidéo entière est répartie sur le parcours : rien à régler. Si vous voyez un décalage, corrigez avec ±5 s.</p>`+
    Object.entries(groups).map(([cc,ix])=>`<div style="margin-top:8px"><b>${FLAG[cc]||cc}</b>${ix.map(i=>{const v=VCAT[i];return `<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt="" loading="lazy"><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.e0} → ${v.e1} m · ${esc(v.note)}</div></div><span class="sp"></span><a class="sm" style="padding:6px 8px" href="https://youtu.be/${v.yt}" target="_blank" rel="noopener" title="Voir sur YouTube">↗</a><button class="pri sm" style="width:auto;padding:6px 10px" data-vc="${i}">▶ Rouler</button></div>`}).join('')}</div>`).join('');
   box.querySelectorAll('[data-vc]').forEach(b=>b.onclick=async()=>{const c=VCAT[+b.dataset.vc];
-    let v=VIDS.list.find(x=>x.yt===c.yt);if(!v)v=await addVideoEntry({yt:c.yt,title:c.title,route:c.route,sync:null,off:0,end:null,cat:1});
-    await YTM.load(v);if(!v.tuned){v.tuned=1;VIDS.save();setTimeout(()=>toast('1re fois avec cette vidéo : touchez « ⏱ Début / sommet » dans la barre Synchro vidéo pour régler le début et le sommet de la montée, pour une synchro juste.',9000),7500)}});
+    let v=VIDS.list.find(x=>x.yt===c.yt);if(v&&v.cat&&v.title!==c.title){Object.assign(v,{title:c.title,route:c.route,km:c.km,asc:c.asc,end:null});VIDS.save()}if(!v)v=await addVideoEntry({yt:c.yt,title:c.title,route:c.route,sync:null,off:0,end:null,cat:1});
+    await YTM.load(v);});
 };
 function vidTiming(v){
   if(!v)return;let now='';try{if(YTM.v===v&&YTM.P)now=' (la vidéo est en ce moment à '+mmss(YTM.P.getCurrentTime())+')'}catch(e){}

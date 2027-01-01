@@ -29,7 +29,7 @@ Application web pour rouler sur son home trainer **dans les vraies rues**, avec 
 - **Séances intervals.icu** : l’app demande le point de départ, crée une boucle de la bonne durée, et propose de prolonger en sortie libre à la fin.
 - **ERG logiciel** : pour les home trainers pilotés seulement par niveau de résistance (Domyos…), l’app ajuste le niveau en continu pour tenir la puissance cible des séances. Activé d’office pour les séances intervals.icu.
 - **Cible de puissance en direct et synthèse** : jauge « dans la cible / trop fort / trop faible » pendant chaque bloc, puis en fin de sortie le respect de la séance bloc par bloc et le temps passé dans chaque zone.
-- **Vidéos YouTube + GPX** : une bibliothèque de vidéos en vue cycliste (lien YouTube + trace GPX de la même sortie) qui défilent à votre vitesse, avec la résistance calculée d’après le GPX. Partage par fichier. Catalogue de 26 montées filmées dans le monde (France, Italie, Autriche, Espagne, États-Unis), traces calculées sur la route réelle.
+- **Vidéos YouTube + GPX** : une bibliothèque de vidéos en vue cycliste (lien YouTube + trace GPX de la même sortie) qui défilent à votre vitesse, avec la résistance calculée d’après le GPX. Partage par fichier. Catalogue de 25 montées filmées dans le monde (France, Italie, Autriche, Espagne, États-Unis), traces calculées sur la route réelle.
 - **Installable** sur tablette ou téléphone Android (« Ajouter à l'écran d'accueil »).
 
 **Navigateurs** : Chrome ou Edge sur PC, Mac et Android. Sur iPhone et iPad, Safari et Chrome n'ont pas le Bluetooth web (blocage Apple) : utiliser l'app gratuite **Bluefy – Web BLE Browser** (App Store), qui l'ajoute.
