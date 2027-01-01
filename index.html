@@ -330,6 +330,9 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
     <div class="box">
       <b>🎬 Vidéos YouTube + GPX</b>
       <p class="hint">Une vraie vidéo, filmée en vue cycliste, qui défile à votre vitesse, avec la résistance calculée d'après le GPX. Cherchez sur YouTube une vidéo tournée d'une traite, sans montage (ex. « col du Galibier POV vélo 4K »). Il vous faut aussi la trace de cette même sortie (GPX), souvent donnée en description ou sur Strava.</p>
+      <div class="row"><button id="bVCat" class="pri">🌍 Catalogue : 26 montées filmées dans le monde</button></div>
+      <div id="vidCat" style="display:none"></div>
+      <b style="display:block;margin-top:10px">Ma bibliothèque</b>
       <div id="vidList"></div>
       <details style="margin-top:8px"><summary><b>➕ Ajouter une vidéo</b></summary>
         <div class="row"><div style="flex:1;min-width:240px"><label>Lien YouTube</label><input id="vUrl" style="width:100%" placeholder="https://youtu.be/…"></div><div style="flex:1;min-width:200px"><label>Titre (facultatif)</label><input id="vTitle" style="width:100%"></div></div>
@@ -980,12 +983,31 @@ const VIDS={list:load('sr_videos',[]),save(){save('sr_videos',this.list)}};
 function renderVids(){
   const box=$('#vidList');if(!box)return;
   if(!VIDS.list.length){box.innerHTML='<p class="hint">Votre bibliothèque est vide.</p>';return}
-  box.innerHTML=VIDS.list.map((v,i)=>`<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt=""><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.sync?'synchro GPS':'synchro proportionnelle'}</div></div><span class="sp"></span>
-    <button class="pri sm" style="width:auto;padding:6px 10px" data-vp="${i}">▶ Charger</button><button class="sm" style="width:auto;padding:6px 10px" data-vx="${i}" title="Partager">⬇</button><button class="sm" style="width:auto;padding:6px 10px" data-vd="${i}" title="Supprimer">🗑</button></div>`).join('');
+  box.innerHTML=VIDS.list.map((v,i)=>`<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt=""><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.sync?'synchro GPS':'synchro proportionnelle'} · début ${mmss(v.off||0)}${v.end?' · fin '+mmss(v.end):''}</div></div><span class="sp"></span>
+    <button class="pri sm" style="width:auto;padding:6px 10px" data-vp="${i}">▶ Charger</button><button class="sm" style="width:auto;padding:6px 10px" data-vt="${i}" title="Régler le début et la fin">⏱</button><button class="sm" style="width:auto;padding:6px 10px" data-vx="${i}" title="Partager">⬇</button><button class="sm" style="width:auto;padding:6px 10px" data-vd="${i}" title="Supprimer">🗑</button></div>`).join('');
   box.querySelectorAll('[data-vp]').forEach(b=>b.onclick=()=>YTM.load(VIDS.list[+b.dataset.vp]));
+  box.querySelectorAll('[data-vt]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vt];
+    const a=prompt('À quel moment de la vidéo le parcours commence-t-il ? (ex. 1:25 ou 85)',mmss(v.off||0));if(a==null)return;
+    const z=prompt('À quel moment arrive-t-on au sommet ? (ex. 1:32:10, vide = fin de la vidéo)',v.end?mmss(v.end):'');if(z==null)return;
+    v.off=secOf(a)||0;v.end=z.trim()?secOf(z):null;VIDS.save();renderVids();if(YTM.v===v){$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';YTM.lastSeek=0}toast('Réglage enregistré',3000)});
   box.querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vx];download(`StreetRide_video_${v.title.replace(/[^\w\-]+/g,'_').slice(0,40)}.json`,JSON.stringify(Object.assign({type:'streetride-video',v:1},v)),'application/json')});
   box.querySelectorAll('[data-vd]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vd];if(confirm(`Retirer « ${v.title} » de la bibliothèque ?`)){VIDS.list.splice(+b.dataset.vd,1);VIDS.save();renderVids()}});
 }
+const mmss=t=>{t=Math.round(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+const secOf=q=>{q=String(q).trim();if(!q)return 0;const a=q.split(':').map(Number);return a.some(isNaN)?0:a.reduce((s,x)=>s*60+x,0)};
+const FLAG={fr:'🇫🇷 France',it:'🇮🇹 Italie',at:'🇦🇹 Autriche',es:'🇪🇸 Espagne',us:'🇺🇸 États-Unis',ch:'🇨🇭 Suisse'};
+let VCAT=null;
+$('#bVCat').onclick=async()=>{
+  const box=$('#vidCat');if(box.style.display==='block'){box.style.display='none';return}
+  box.style.display='block';box.innerHTML='<p class="hint">Chargement…</p>';
+  try{VCAT=VCAT||await (await fetch('videos.json')).json()}catch(e){box.innerHTML='<p class="hint">Catalogue indisponible (connexion ?)</p>';return}
+  const groups={};VCAT.forEach((v,i)=>(groups[v.cc]=groups[v.cc]||[]).push(i));
+  box.innerHTML=`<p class="hint">Vidéos trouvées sur YouTube, titrées « montée complète » par leurs auteurs, traces GPX calculées par StreetRide sur la route réelle. Je n'ai pas pu regarder les vidéos : au 1er essai, réglez avec ⏱ le moment où la montée commence dans la vidéo et celui où l'on arrive au sommet.</p>`+
+   Object.entries(groups).map(([cc,ix])=>`<div style="margin-top:8px"><b>${FLAG[cc]||cc}</b>${ix.map(i=>{const v=VCAT[i];return `<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt="" loading="lazy"><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.e0} → ${v.e1} m · ${esc(v.note)}</div></div><span class="sp"></span><a class="sm" style="padding:6px 8px" href="https://youtu.be/${v.yt}" target="_blank" rel="noopener" title="Voir sur YouTube">↗</a><button class="pri sm" style="width:auto;padding:6px 10px" data-vc="${i}">▶ Rouler</button></div>`}).join('')}</div>`).join('');
+  box.querySelectorAll('[data-vc]').forEach(b=>b.onclick=async()=>{const c=VCAT[+b.dataset.vc];
+    let v=VIDS.list.find(x=>x.yt===c.yt);if(!v)v=await addVideoEntry({yt:c.yt,title:c.title,route:c.route,sync:null,off:0,end:null,cat:1});
+    await YTM.load(v);if(!v.tuned){v.tuned=1;VIDS.save();setTimeout(()=>toast('1re fois avec cette vidéo : réglez le début et la fin de la montée avec ⏱ dans Ma bibliothèque, pour une synchro juste.',9000),7500)}});
+};
 async function addVideoEntry(o){
   const r=buildRoute(o.route.p.map(a=>({lat:a[0],lon:a[1],ele:a[2]})),o.title);
   o.km=+(r.total/1000).toFixed(1);o.asc=Math.round(r.asc||0);o.id=o.id||('v'+Date.now().toString(36));
