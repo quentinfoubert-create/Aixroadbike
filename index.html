@@ -1041,7 +1041,7 @@ const YTM={
   async load(v){
     try{
       await initMaps();const r=expandRoute(v.route);r.name='🎬 '+v.title;r.video=v;
-      this.v=v;this.on=true;document.body.classList.add('yt');$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';
+      this.v=v;this.on=true;this.warned=0;this.endMsg=0;this.hold=false;document.body.classList.add('yt');$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';
       await setRoute(r);$('#bClose').click();
       await this.api();
       if(this.P){this.ready=false;this.P.cueVideoById({videoId:v.yt,startSeconds:v.off||0})}
@@ -1074,12 +1074,19 @@ const YTM={
     if(!this.v.sync&&!this.v.end&&this.dur()<1){ // durée pas encore connue (iPad : seulement après le début de lecture)
       if(ride.running){if(st!==1&&st!==3)P.playVideo()}else if(st===1)P.pauseVideo();return}
     if(!ride.running||ride.v<0.3){if(st===1)P.pauseVideo();if(Math.abs(err)>1.5&&now-this.lastSeek>1500){P.seekTo(tg,true);this.lastSeek=now}return}
-    const vf=clamp(80/Math.max(0.1,this.tAt(d+40)-this.tAt(Math.max(0,d-40))),0.5,25); // vitesse du tournage ici (m/s)
+    const vf=clamp(80/Math.max(0.1,this.tAt(d+40)-this.tAt(Math.max(0,d-40))),0.5,40); // vitesse du tournage ici (m/s)
+    const R=(P.getAvailablePlaybackRates&&P.getAvailablePlaybackRates().length?P.getAvailablePlaybackRates():this.rates),Rmin=Math.min(...R),Rmax=Math.max(...R);
+    if(!this.warned){const L=(this.v.end||this.dur())-this.v.off;const kmh=L>0?route.total/L*3.6:0;
+      if(kmh>45){this.warned=1;toast(`Cette vidéo défile comme si le vidéaste roulait à ${Math.round(kmh)} km/h de moyenne : elle est sans doute accélérée, ou sa fin n'est pas réglée (⏱). Elle ira souvent trop vite pour vous : réglez ⏱, ou choisissez une vidéo en temps réel.`,12000)}}
     let want=ride.v/vf*(1+clamp(err*0.12,-0.35,0.35));
-    if(Math.abs(err)>4&&now-this.lastSeek>3000){P.seekTo(tg,true);this.lastSeek=now}
-    if(want<0.2){ // beaucoup plus lent que le tournage : image par image
-      if(st===1)P.pauseVideo();if(Math.abs(err)>0.6&&now-this.lastSeek>700){P.seekTo(tg,true);this.lastSeek=now}return}
-    const R=(P.getAvailablePlaybackRates&&P.getAvailablePlaybackRates().length?P.getAvailablePlaybackRates():this.rates);
+    // recalage : seulement si la vidéo est nettement en retard, ou très en avance (évite les sauts en arrière à répétition)
+    if((err>6||err<-45)&&now-this.lastSeek>4000){P.seekTo(tg,true);this.lastSeek=now;this.hold=false}
+    // la vidéo va trop vite même au ralenti maximal : on la laisse tourner au ralenti, et on ne l'arrête
+    // que si elle a pris beaucoup d'avance (pause longue et rare plutôt que des arrêts permanents)
+    if(this.hold){if(err>-2)this.hold=false;else{if(st===1)P.pauseVideo();return}}
+    if(want<Rmin&&err<-20){this.hold=true;if(st===1)P.pauseVideo();return}
+    want=clamp(want,Rmin,Rmax);
+    if(st===0){if(!this.endMsg){this.endMsg=1;toast('La vidéo est terminée avant la fin du parcours : réglez la fin avec ⏱.',8000)}return}
     const rate=R.reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a,R[0]);
     if(rate!==this.lastRate&&now-this.lastRateT>800){P.setPlaybackRate(rate);this.lastRate=rate;this.lastRateT=now}
     if(st!==1&&st!==3)P.playVideo();
