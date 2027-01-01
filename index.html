@@ -24,6 +24,11 @@ input,select{background:#161a21;color:var(--fg);border:1px solid var(--line);bor
 input[type=number]{width:90px}
 label{display:block;margin:8px 0 4px;color:var(--mut);font-size:13px}
 #sv{position:absolute;inset:0}
+#ytBox{position:absolute;inset:0;background:#000;display:none;pointer-events:none}#ytBox iframe{width:100%;height:100%;border:0}
+body.yt #sv,body.yt #pvAttr,body.yt #noPano{display:none!important}body.yt #ytBox{display:block}
+#ytCtl{position:absolute;right:190px;bottom:176px;display:none;gap:6px;align-items:center;background:rgba(10,12,16,.72);border:1px solid var(--pb);border-radius:12px;padding:5px 8px;font-size:12px;z-index:5}
+body.yt #ytCtl{display:flex}#ytCtl button{padding:3px 8px;font-size:12px}
+.vcard{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:6px}.vcard img{width:96px;height:54px;object-fit:cover;border-radius:6px}.vcard .sp{flex:1}
 .gsv{position:absolute;inset:-12%;will-change:transform,opacity;transform-origin:50% 48%}
 #svFallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;background:radial-gradient(circle at 50% 30%,#1f2733,#0f1115);color:var(--mut);text-align:center;padding:20px}
 #svFallback b{color:var(--fg);font-size:22px}
@@ -188,6 +193,8 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
 <body>
 <div id="svFallback"><b>StreetRide</b><div>Ouvrez le menu pour connecter le home trainer et choisir un parcours. Aucune clé ni abonnement nécessaire.</div></div>
 <div id="sv" style="display:none"></div>
+<div id="ytBox"><div id="ytPlayer"></div></div>
+<div id="ytCtl"><span>🎬 Synchro vidéo</span><button data-o="-5">−5 s</button><button data-o="-1">−1 s</button><b id="ytOff">0 s</b><button data-o="1">+1 s</button><button data-o="5">+5 s</button></div>
 <div id="shade"></div>
 <div id="noPano">Pas de photo de rue ici, on continue…</div>
 <div id="pvAttr"></div>
@@ -320,6 +327,19 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
     <div class="box"><b>Parcours actuel</b><div id="routeInfo" class="hint">Aucun parcours chargé.</div>
       <div id="climbList" class="hint"></div>
       <div class="row" style="margin-top:6px"><button id="bExpGpx" class="sm">⬇ Exporter ce parcours en GPX</button></div></div>
+    <div class="box">
+      <b>🎬 Vidéos YouTube + GPX</b>
+      <p class="hint">Une vraie vidéo, filmée en vue cycliste, qui défile à votre vitesse, avec la résistance calculée d'après le GPX. Cherchez sur YouTube une vidéo tournée d'une traite, sans montage (ex. « col du Galibier POV vélo 4K »). Il vous faut aussi la trace de cette même sortie (GPX), souvent donnée en description ou sur Strava.</p>
+      <div id="vidList"></div>
+      <details style="margin-top:8px"><summary><b>➕ Ajouter une vidéo</b></summary>
+        <div class="row"><div style="flex:1;min-width:240px"><label>Lien YouTube</label><input id="vUrl" style="width:100%" placeholder="https://youtu.be/…"></div><div style="flex:1;min-width:200px"><label>Titre (facultatif)</label><input id="vTitle" style="width:100%"></div></div>
+        <div class="row"><div><label>Trace GPX de la même sortie</label><input type="file" id="vGpx" accept=".gpx,application/gpx+xml"></div>
+          <div><label>Début du GPX dans la vidéo (s)</label><input type="number" id="vOff" value="0" step="1" style="width:110px"></div>
+          <button id="bVAdd" class="pri">Ajouter à ma bibliothèque</button></div>
+        <p class="hint">Si le GPX contient les heures (trace enregistrée par une montre ou un compteur), la vidéo suit exactement la vitesse du tournage. Sinon, l'app répartit la vidéo régulièrement sur le parcours. Pendant la sortie, les boutons « Synchro vidéo » corrigent un décalage.</p>
+      </details>
+      <div class="row" style="margin-top:6px"><label style="margin:0">📥 Importer une vidéo partagée (fichier .json reçu d'un ami)</label><input type="file" id="vImp" accept=".json,application/json"></div>
+    </div>
     <div class="box">
       <b>Importer un GPX</b>
       <div class="row" style="margin-top:8px"><input type="file" id="gpxFile" accept=".gpx,application/gpx+xml"></div>
@@ -572,7 +592,7 @@ function parseGPX(text){
   let nodes=[...doc.getElementsByTagName('trkpt')];
   if(!nodes.length)nodes=[...doc.getElementsByTagName('rtept')];
   if(!nodes.length)throw new Error('Aucun point de trace dans ce GPX');
-  const pts=nodes.map(n=>{const e=n.getElementsByTagName('ele')[0];return{lat:+n.getAttribute('lat'),lon:+n.getAttribute('lon'),ele:e?parseFloat(e.textContent):null}});
+  const pts=nodes.map(n=>{const e=n.getElementsByTagName('ele')[0],t=n.getElementsByTagName('time')[0];return{lat:+n.getAttribute('lat'),lon:+n.getAttribute('lon'),ele:e?parseFloat(e.textContent):null,t:t?Date.parse(t.textContent):null}});
   const nm=doc.getElementsByTagName('name')[0];
   return {pts,name:nm?nm.textContent.trim():'GPX importé'};
 }
@@ -853,6 +873,7 @@ function renderCands(){
   box.querySelectorAll('[data-cand]').forEach(b=>b.onclick=async()=>{await setRoute(cands[+b.dataset.cand]);renderCands();toast('Parcours choisi : '+route.name,5000)});
 }
 async function setRoute(r,keepGhost){
+  if(!r.video&&YTM.on)YTM.stop();
   route=r;climbs=detectClimbs();r.nClimbs=climbs.length;if(!r.cloudId&&r.hasEle){r.compact=compactRoute(r);r.cloudId=routeIdOf(r.compact)}if(!keepGhost){ghost=null;renderGhost()}
   resetRide();drawProfileBg();drawProfile();updateRouteInfo();
   showRouteOnMap();
@@ -867,7 +888,7 @@ function updateRouteInfo(){
 
 /* ============ Images de rue ============ */
 let svMiss=0,svLastD=-1e9;
-function updateSV(force){if(G)GSV.update(force);else if(LF)PV.update(force)}
+function updateSV(force){if(YTM.on)return;if(G)GSV.update(force);else if(LF)PV.update(force)}
 // Distance « visuelle » : extrapolée entre deux calculs physiques (5/s) pour un mouvement continu à 60 images/s
 function visDist(){if(!route)return 0;const x=ride.running?ride.v*Math.min(0.3,(performance.now()-lastTick)/1000):0;return Math.min(route.total,ride.dist+x)}
 function aheadHeading(from,d){const ah=posAt(Math.min(d+25,route.total));if(hav(from,ah)>4)return bearing(from,ah);const p=posAt(d);return d+25<=route.total?bearing(p,posAt(d+25)):bearing(posAt(Math.max(0,d-25)),p)}
@@ -943,6 +964,93 @@ const GSV={
     }
   }
 };
+/* ============ Vidéos YouTube synchronisées sur un GPX ============
+   La vidéo est lue avec le lecteur officiel YouTube. On calcule à chaque instant l'endroit de la vidéo qui
+   correspond à votre position (grâce aux heures du GPX), et on règle la vitesse de lecture = votre vitesse /
+   vitesse du tournage, avec une petite correction de dérive. À l'arrêt, la vidéo se met en pause. */
+const ytId=u=>{u=String(u||'').trim();const m=u.match(/(?:youtu\.be\/|v=|\/shorts\/|\/embed\/|\/live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:/^[A-Za-z0-9_-]{11}$/.test(u)?u:null};
+const ytStart=u=>{const m=String(u).match(/[?&#]t=(?:(\d+)h)?(?:(\d+)m)?(\d+)s?/);return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0};
+function vidSync(pts){ // distance (m) ↔ temps (s) depuis le 1er point, d'après les heures du GPX
+  const D=[],T=[];let cum=0,prev=null;const t0=pts.find(p=>p.t)?.t;if(!t0)return null;
+  for(const p of pts){if(!isFinite(p.lat)||!isFinite(p.lon))continue;if(prev){const d=hav(prev,p);if(d<0.5)continue;cum+=d}prev=p;
+    if(p.t&&(!T.length||(p.t-t0)/1000>T[T.length-1])&&(!D.length||cum-D[D.length-1]>=8)){D.push(Math.round(cum));T.push(Math.round((p.t-t0)/100)/10)}}
+  return D.length>5&&T[T.length-1]>30?{D,T}:null;
+}
+const VIDS={list:load('sr_videos',[]),save(){save('sr_videos',this.list)}};
+function renderVids(){
+  const box=$('#vidList');if(!box)return;
+  if(!VIDS.list.length){box.innerHTML='<p class="hint">Votre bibliothèque est vide.</p>';return}
+  box.innerHTML=VIDS.list.map((v,i)=>`<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt=""><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.sync?'synchro GPS':'synchro proportionnelle'}</div></div><span class="sp"></span>
+    <button class="pri sm" style="width:auto;padding:6px 10px" data-vp="${i}">▶ Charger</button><button class="sm" style="width:auto;padding:6px 10px" data-vx="${i}" title="Partager">⬇</button><button class="sm" style="width:auto;padding:6px 10px" data-vd="${i}" title="Supprimer">🗑</button></div>`).join('');
+  box.querySelectorAll('[data-vp]').forEach(b=>b.onclick=()=>YTM.load(VIDS.list[+b.dataset.vp]));
+  box.querySelectorAll('[data-vx]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vx];download(`StreetRide_video_${v.title.replace(/[^\w\-]+/g,'_').slice(0,40)}.json`,JSON.stringify(Object.assign({type:'streetride-video',v:1},v)),'application/json')});
+  box.querySelectorAll('[data-vd]').forEach(b=>b.onclick=()=>{const v=VIDS.list[+b.dataset.vd];if(confirm(`Retirer « ${v.title} » de la bibliothèque ?`)){VIDS.list.splice(+b.dataset.vd,1);VIDS.save();renderVids()}});
+}
+async function addVideoEntry(o){
+  const r=buildRoute(o.route.p.map(a=>({lat:a[0],lon:a[1],ele:a[2]})),o.title);
+  o.km=+(r.total/1000).toFixed(1);o.asc=Math.round(r.asc||0);o.id=o.id||('v'+Date.now().toString(36));
+  VIDS.list=VIDS.list.filter(x=>!(x.yt===o.yt&&x.km===o.km));VIDS.list.unshift(o);VIDS.save();renderVids();return o;
+}
+$('#bVAdd').onclick=async()=>{
+  try{
+    const yt=ytId($('#vUrl').value);if(!yt)throw new Error('Lien YouTube non reconnu');
+    const f=$('#vGpx').files[0];if(!f)throw new Error('Choisissez le fichier GPX de la sortie filmée');
+    const g=parseGPX(await f.text());let r=buildRoute(g.pts,g.name);
+    if(!r.hasEle){await initMaps();toast('Récupération des altitudes…',15000);await fillElevation(r)}
+    const off=+$('#vOff').value||ytStart($('#vUrl').value)||0;
+    const o=await addVideoEntry({yt,title:$('#vTitle').value.trim()||g.name||'Vidéo YouTube',route:compactRoute(r),sync:vidSync(g.pts),off});
+    $('#vUrl').value='';$('#vTitle').value='';$('#vGpx').value='';
+    toast(`Ajoutée : ${o.title} (${o.sync?'synchro avec les heures du GPX':'GPX sans heures : synchro proportionnelle'})`,7000);
+    await YTM.load(o);
+  }catch(e){toast(e.message,8000)}
+};
+$('#vImp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(o.type!=='streetride-video'||!ytId(o.yt)||!o.route)throw new Error('Ce fichier n\'est pas une vidéo StreetRide');delete o.type;delete o.v;const v=await addVideoEntry(o);toast('Vidéo ajoutée à votre bibliothèque : '+v.title,6000)}catch(err){toast(err.message,8000)}e.target.value=''};
+const YTM={
+  on:false,v:null,P:null,ready:false,rates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],lastRate:1,lastSeek:0,lastRateT:0,
+  api(){return this._api||(this._api=new Promise((res,rej)=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=()=>res();
+    const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';sc.onerror=()=>{this._api=null;rej(new Error('YouTube injoignable'))};document.head.appendChild(sc)}))},
+  async load(v){
+    try{
+      await initMaps();const r=expandRoute(v.route);r.name='🎬 '+v.title;r.video=v;
+      this.v=v;this.on=true;document.body.classList.add('yt');$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';
+      await setRoute(r);$('#bClose').click();
+      await this.api();
+      if(this.P){this.ready=false;this.P.cueVideoById({videoId:v.yt,startSeconds:v.off||0})}
+      else await new Promise(res=>{this.P=new YT.Player('ytPlayer',{videoId:v.yt,playerVars:{playsinline:1,controls:0,disablekb:1,rel:0,fs:0,iv_load_policy:3,modestbranding:1,mute:1,start:Math.floor(v.off||0)},
+        events:{onReady:()=>{this.P.mute();res()},onError:e=>{toast(e.data===101||e.data===150?'Le propriétaire de cette vidéo interdit sa lecture hors de YouTube : choisissez-en une autre.':'Vidéo YouTube illisible (code '+e.data+')',10000)},
+                onStateChange:e=>{if(e.data===1||e.data===2||e.data===5)this.ready=true}}})});
+      this.ready=true;
+      toast(`Vidéo prête : ${v.title}. Elle défilera à votre vitesse dès que vous pédalez (▶ Démarrer).`,7000);
+    }catch(e){toast('Vidéo : '+e.message,8000)}
+  },
+  stop(){this.on=false;this.v=null;document.body.classList.remove('yt');try{this.P&&this.P.pauseVideo()}catch(e){}},
+  kick(){try{this.P&&this.P.playVideo()}catch(e){}},
+  dur(){try{return this.P.getDuration()||0}catch(e){return 0}},
+  // temps de la vidéo correspondant à la distance d du parcours
+  tAt(d){
+    const v=this.v;if(!v)return 0;const S=v.sync;
+    if(S){let i=0,j=S.D.length-1;if(d<=S.D[0])return v.off+S.T[0];if(d>=S.D[j])return v.off+S.T[j];
+      while(j-i>1){const m=(i+j)>>1;if(S.D[m]<=d)i=m;else j=m}const f=(d-S.D[i])/(S.D[j]-S.D[i]);return v.off+S.T[i]+(S.T[j]-S.T[i])*f}
+    const L=this.dur()-v.off;return v.off+(L>0?d/route.total*L:0);
+  },
+  tick(){
+    if(!this.on||!this.P||!this.ready||!route)return;
+    const P=this.P;let cur;try{cur=P.getCurrentTime()}catch(e){return}
+    const d=visDist(),tg=this.tAt(d),now=performance.now(),err=tg-cur,st=P.getPlayerState?P.getPlayerState():-1;
+    if(!ride.running||ride.v<0.3){if(st===1)P.pauseVideo();if(Math.abs(err)>1.5&&now-this.lastSeek>1500){P.seekTo(tg,true);this.lastSeek=now}return}
+    const vf=Math.max(0.5,(80)/Math.max(0.1,this.tAt(d+40)-this.tAt(Math.max(0,d-40)))); // vitesse du tournage ici (m/s)
+    let want=ride.v/vf*(1+clamp(err*0.12,-0.35,0.35));
+    if(Math.abs(err)>4&&now-this.lastSeek>3000){P.seekTo(tg,true);this.lastSeek=now}
+    if(want<0.2){ // beaucoup plus lent que le tournage : image par image
+      if(st===1)P.pauseVideo();if(Math.abs(err)>0.6&&now-this.lastSeek>700){P.seekTo(tg,true);this.lastSeek=now}return}
+    const R=(P.getAvailablePlaybackRates&&P.getAvailablePlaybackRates().length?P.getAvailablePlaybackRates():this.rates);
+    const rate=R.reduce((a,b)=>Math.abs(b-want)<Math.abs(a-want)?b:a,R[0]);
+    if(rate!==this.lastRate&&now-this.lastRateT>800){P.setPlaybackRate(rate);this.lastRate=rate;this.lastRateT=now}
+    if(st!==1&&st!==3)P.playVideo();
+  }
+};
+setInterval(()=>{try{YTM.tick()}catch(e){console.warn(e)}},250);
+document.querySelectorAll('#ytCtl [data-o]').forEach(b=>b.onclick=()=>{const v=YTM.v;if(!v)return;v.off=Math.round((v.off+ +b.dataset.o)*10)/10;$('#ytOff').textContent=(v.off>=0?'+':'')+v.off+' s';VIDS.save();YTM.lastSeek=0});
 const angDiff=(a,b)=>Math.abs(((a-b)%360+540)%360-180);
 const angDelta=(from,to)=>((to-from)%360+540)%360-180;
 const mapillaryToken=()=>GS.mlyToken||CFG.mapillaryToken;
@@ -1675,7 +1783,7 @@ async function startPause(){
   if(!route){toast('Choisissez d\'abord un parcours (menu → Parcours ou Séances)');openMenu('tRoute');return}
   if(!BT.connected&&!demo){toast('Connectez le home trainer ou activez le mode démo (menu → Réglages)');openMenu('tSet');return}
   ride.running=!ride.running;
-  if(ride.running){if(!ride.started)ride.started=Date.now();$('#bStart').textContent='⏸ Pause';updateSV(true);
+  if(ride.running){if(!ride.started)ride.started=Date.now();$('#bStart').textContent='⏸ Pause';updateSV(true);if(YTM.on)YTM.kick();
     try{wakeLock=await navigator.wakeLock?.request('screen')}catch(e){}}
   else{$('#bStart').textContent='▶ Reprendre';if(BT.connected&&!$('#ergChk').checked)sendGrade(0)}
 }
@@ -2060,7 +2168,7 @@ $('#bLb').onclick=renderLeaderboard;$('#bComm').onclick=renderCommunity;
 
 /* ============ UI ============ */
 function openMenu(tab){$('#menu').classList.remove('hide');if(tab)selTab(tab)}
-function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync'){renderStrava();renderIv()}if(id==='tCols')renderCols()}
+function selTab(id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.t===id));document.querySelectorAll('.tabp').forEach(p=>p.classList.toggle('act',p.id===id));if(id==='tWk')renderWorkoutList();if(id==='tShare'){renderHistory();if(sb){renderLeaderboard();renderCommunity()}}if(id==='tSync'){renderStrava();renderIv()}if(id==='tCols')renderCols();if(id==='tRoute')renderVids()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>selTab(b.dataset.t));
 function updateFoot(){const a=['👤 '+S.name];a.push(BT.connected?'✅ Home trainer':demo?'🎮 Démo':'❌ Home trainer');a.push(G?'🗺️ Google Street View':LF?'📷 Photos libres + OSM':'⏳ Carte');a.push(route?'✅ '+fr(route.total/1000)+' km':'❌ Parcours');a.push(workout?'💪 '+workout.name:'Sans séance');if(ghost)a.push('👻 '+ghost.name);$('#footInfo').textContent=a.join(' · ')}
 function bindSettings(){
