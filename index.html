@@ -333,8 +333,8 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
       <div id="vidList"></div>
       <details style="margin-top:8px"><summary><b>➕ Ajouter une vidéo</b></summary>
         <div class="row"><div style="flex:1;min-width:240px"><label>Lien YouTube</label><input id="vUrl" style="width:100%" placeholder="https://youtu.be/…"></div><div style="flex:1;min-width:200px"><label>Titre (facultatif)</label><input id="vTitle" style="width:100%"></div></div>
-        <div class="row"><div><label>Trace GPX de la même sortie</label><input type="file" id="vGpx" accept=".gpx,application/gpx+xml"></div>
-          <div><label>Début du GPX dans la vidéo (s)</label><input type="number" id="vOff" value="0" step="1" style="width:110px"></div>
+        <div class="row"><div><label>Trace GPX de la même sortie (ou rien : le parcours actuel est utilisé)</label><input type="file" id="vGpx" accept=".gpx,application/gpx+xml"></div>
+          <div><label>Début du parcours dans la vidéo (s)</label><input type="number" id="vOff" value="0" step="1" style="width:110px"></div><div><label>Fin du parcours dans la vidéo (s, facultatif)</label><input type="number" id="vEnd" step="1" style="width:110px" placeholder="fin de la vidéo"></div>
           <button id="bVAdd" class="pri">Ajouter à ma bibliothèque</button></div>
         <p class="hint">Si le GPX contient les heures (trace enregistrée par une montre ou un compteur), la vidéo suit exactement la vitesse du tournage. Sinon, l'app répartit la vidéo régulièrement sur le parcours. Pendant la sortie, les boutons « Synchro vidéo » corrigent un décalage.</p>
       </details>
@@ -994,12 +994,14 @@ async function addVideoEntry(o){
 $('#bVAdd').onclick=async()=>{
   try{
     const yt=ytId($('#vUrl').value);if(!yt)throw new Error('Lien YouTube non reconnu');
-    const f=$('#vGpx').files[0];if(!f)throw new Error('Choisissez le fichier GPX de la sortie filmée');
-    const g=parseGPX(await f.text());let r=buildRoute(g.pts,g.name);
+    const f=$('#vGpx').files[0];let g,r;
+    if(f){g=parseGPX(await f.text());r=buildRoute(g.pts,g.name)}
+    else if(route&&!route.video){g={pts:[],name:route.name.replace(/ – [\d,]+ km.*$/,'')};r=route}
+    else throw new Error('Choisissez le GPX de la sortie filmée, ou chargez d\'abord le parcours (ex. onglet ⛰️ Cols)');
     if(!r.hasEle){await initMaps();toast('Récupération des altitudes…',15000);await fillElevation(r)}
     const off=+$('#vOff').value||ytStart($('#vUrl').value)||0;
-    const o=await addVideoEntry({yt,title:$('#vTitle').value.trim()||g.name||'Vidéo YouTube',route:compactRoute(r),sync:vidSync(g.pts),off});
-    $('#vUrl').value='';$('#vTitle').value='';$('#vGpx').value='';
+    const o=await addVideoEntry({yt,title:$('#vTitle').value.trim()||g.name||'Vidéo YouTube',route:compactRoute(r),sync:vidSync(g.pts),off,end:+$('#vEnd').value||null});
+    $('#vUrl').value='';$('#vTitle').value='';$('#vGpx').value='';$('#vEnd').value='';
     toast(`Ajoutée : ${o.title} (${o.sync?'synchro avec les heures du GPX':'GPX sans heures : synchro proportionnelle'})`,7000);
     await YTM.load(o);
   }catch(e){toast(e.message,8000)}
@@ -1031,7 +1033,7 @@ const YTM={
     const v=this.v;if(!v)return 0;const S=v.sync;
     if(S){let i=0,j=S.D.length-1;if(d<=S.D[0])return v.off+S.T[0];if(d>=S.D[j])return v.off+S.T[j];
       while(j-i>1){const m=(i+j)>>1;if(S.D[m]<=d)i=m;else j=m}const f=(d-S.D[i])/(S.D[j]-S.D[i]);return v.off+S.T[i]+(S.T[j]-S.T[i])*f}
-    const L=this.dur()-v.off;return v.off+(L>0?d/route.total*L:0);
+    const L=(v.end||this.dur())-v.off;return v.off+(L>0?d/route.total*L:0);
   },
   tick(){
     if(!this.on||!this.P||!this.ready||!route)return;
