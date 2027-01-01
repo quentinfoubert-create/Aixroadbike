@@ -711,23 +711,36 @@ async function fillElevation(r){
 async function geocode(q,near){
   q=q.replace(/[’‘`´]/g,"'").replace(/\s+/g,' ').trim();
   const far=p=>near&&hav(near,p)>150000;
+  const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’\-,.]/g,' ').replace(/\b(le|la|les|l|d|de|du|des|saint|st)\b/g,' ').replace(/\s+/g,' ').trim();
+  const nq=norm(q.split(',')[0]),same=n=>{const a=norm(n);return a&&nq&&(a===nq||a.includes(nq)||nq.includes(a))};
+  const ll=near?`&lat=${near.lat}&lon=${near.lon}`:'';
+  // 1) Géoplateforme IGN (communes, lieux-dits, cols, sommets…) et 2) Nominatim (monde entier), en parallèle
+  const [ign,nom]=await Promise.all([
+    getJSON('https://data.geopf.fr/geocodage/search?index=address,poi&limit=8&q='+encodeURIComponent(q)+ll,10000).then(j=>(j.features||[]).map(f=>{const pr=f.properties||{},c=f.geometry.coordinates;
+      const nm=pr._type==='poi'?[].concat(pr.toponym||pr.name||[])[0]:pr.name||pr.label;const cat=[].concat(pr.category||[]).join(' ');
+      return{lat:c[1],lon:c[0],score:pr.score||0,kind:pr._type==='poi'?(cat.includes('commune')?'commune':'poi'):pr.type,name:nm,label:(pr._type==='poi'?nm+(pr.city?' ('+[].concat(pr.city)[0]+')':''):pr.label)+(pr.context?', '+String(pr.context).split(',').slice(-2,-1)[0].trim():'')}})).catch(e=>{console.warn('IGN géocodage',e.message);return[]}),
+    getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&q='+encodeURIComponent(q)+(near?`&viewbox=${near.lon-1.5},${near.lat+1},${near.lon+1.5},${near.lat-1}`:''),12000).then(j=>j.map(x=>({lat:+x.lat,lon:+x.lon,cat:x.category,name:x.name,label:x.display_name.split(',').slice(0,3).join(',')}))).catch(e=>{console.warn('Nominatim',e.message);return[]})
+  ]);
+  const I=ign.filter(x=>!far(x)),N=nom.filter(x=>!far(x));
+  const fixN=f=>{if(f&&f.cat==='boundary'){const pl=nom.find(x=>x.cat==='place'&&hav(x,f)<25000);if(pl)return Object.assign({},pl,{label:f.label})}return f};
+  // a) commune ou lieu IGN au nom exact et sûr
+  let f=I.find(x=>x.score>=0.8&&(x.kind==='municipality'||x.kind==='commune')&&same(x.name))||I.find(x=>x.score>=0.8&&x.kind==='poi'&&same(x.name));
+  // b) Nominatim au nom correspondant (évite « Novalaise » → « Novalesa » en Italie)
+  if(!f)f=fixN(N.find(x=>same(x.name)));
+  // c) meilleur résultat IGN assez sûr (ex. « Bourg d'oisan » → une adresse au Bourg-d'Oisans), sinon premier Nominatim
+  if(!f){const b=I.find(x=>x.score>=0.6);if(b)f=b}
+  if(!f)f=fixN(N[0]);
+  if(f)return f;
+  // d) Base Adresse Nationale, dernier recours
   try{
-    const j=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=fr&q='+encodeURIComponent(q)+(near?`&viewbox=${near.lon-1.5},${near.lat+1},${near.lon+1.5},${near.lat-1}`:''),12000);
-    const R=j.map(x=>({lat:+x.lat,lon:+x.lon,cat:x.category,label:x.display_name.split(',').slice(0,3).join(',')}));
-    let f=R.find(x=>!far(x))||(near?null:R[0]);
-    if(f&&f.cat==='boundary'){const pl=R.find(x=>x.cat==='place'&&hav(x,f)<25000);if(pl)f=Object.assign({},pl,{label:f.label})}
-    if(f)return f;
-  }catch(e){console.warn('Nominatim',e)}
-  // Base Adresse Nationale : on compare avec la recherche « commune » (sinon « Chambéry » peut tomber sur une rue homonyme ailleurs en France)
-  try{
-    const u='https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q)+(near?`&lat=${near.lat}&lon=${near.lon}`:'');
+    const u='https://api-adresse.data.gouv.fr/search/?limit=1&q='+encodeURIComponent(q)+ll;
     const [g,m]=await Promise.all([getJSON(u,12000).catch(()=>null),getJSON(u+'&type=municipality',12000).catch(()=>null)]);
     const fg=g&&g.features&&g.features[0],fm=m&&m.features&&m.features[0];
-    let f=fm&&(!fg||fm.properties.score>=fg.properties.score-0.05)?fm:fg;
-    if(f&&f.properties.score<0.5)f=null; // résultat trop approximatif : mieux vaut le dire que partir à l'autre bout du monde
-    if(f){const c=f.geometry.coordinates,p={lat:c[1],lon:c[0],label:f.properties.label+' ('+(f.properties.context||'').split(',')[1]?.trim()+')'};if(!far(p))return p}
+    let b=fm&&(!fg||fm.properties.score>=fg.properties.score-0.05)?fm:fg;
+    if(b&&b.properties.score<0.5)b=null;
+    if(b){const c=b.geometry.coordinates,p={lat:c[1],lon:c[0],label:b.properties.label};if(!far(p))return p}
   }catch(e){console.warn('BAN',e)}
-  throw new Error('Lieu introuvable : « '+q+' ». Vérifiez l\'orthographe (ex. « L\'Alpe d\'Huez »), ajoutez le département, ou indiquez des coordonnées « 45.09, 6.07 ».');
+  throw new Error('Lieu introuvable : « '+q+' »'+(near?' à moins de 150 km du départ':'')+'. Vérifiez l\'orthographe (ex. « L\'Alpe d\'Huez »), ajoutez le département ou le pays, ou indiquez des coordonnées « 45.09, 6.07 ».');
 }
 // --- Itinéraires vélo ---
 async function brouter(pts,alt){
@@ -2168,7 +2181,11 @@ async function genFromUI(opts){
   let list;
   if(opts.mode==='ab'){
     const qe=$('#rEnd').value.trim();if(!qe)throw new Error('Indiquez un point d\'arrivée');
-    const end=await resolvePlace(qe,start);
+    let end;try{end=await resolvePlace(qe,start)}catch(e){
+      // pas d'arrivée près du départ : on regarde si elle existe plus loin, pour donner une explication utile
+      let fa=null;try{fa=await resolvePlace(qe)}catch(_){}
+      if(fa)throw new Error(`« ${placeLabel(qe)} » est à ${Math.round(hav(start,fa)/1000).toLocaleString('fr-FR')} km du départ${start.label?` (départ trouvé : ${start.label})`:''}. Un trajet A → B est limité à 250 km : vérifiez le point de départ.`);
+      throw e}
     const dd=hav(start,end);
     if(dd>250000)throw new Error(`Arrivée trouvée à ${Math.round(dd/1000)} km du départ (${end.label||qe}). Vérifiez l'orthographe de l'arrivée.`);
     if(end.label)toast(`Arrivée trouvée : ${end.label}`,5000);
