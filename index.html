@@ -698,7 +698,7 @@ async function freeElev(pts){
   return E;
 }
 async function fillElevation(r){
-  const n=r.pts.length,m=clamp(Math.ceil(r.total/50),2,400),S=[];
+  const n=r.pts.length,m=clamp(Math.ceil(r.total/50),2,2500),S=[];
   for(let k=0;k<m;k++)S.push(r.pts[Math.round(k*(n-1)/(m-1))]);
   const E=await freeElev(S);
   for(const p of r.pts){const f=p.d/r.total*(E.length-1);const i=Math.min(Math.floor(f),E.length-2);const t=f-i;p.ele=E[i]+(E[i+1]-E[i])*t}
@@ -727,6 +727,7 @@ async function geocode(q,near){
   let f=I.find(x=>x.score>=0.8&&(x.kind==='municipality'||x.kind==='commune')&&same(x.name))||I.find(x=>x.score>=0.8&&x.kind==='poi'&&same(x.name));
   // b) Nominatim au nom correspondant (évite « Novalaise » → « Novalesa » en Italie)
   if(!f)f=fixN(N.find(x=>same(x.name)));
+  if(!f&&near)f=fixN(nom.find(x=>same(x.name)))||ign.find(x=>x.score>=0.85&&(x.kind==='municipality'||x.kind==='commune')&&same(x.name));  // trajet lointain (ex. Louxor → Le Caire)
   // c) meilleur résultat IGN assez sûr (ex. « Bourg d'oisan » → une adresse au Bourg-d'Oisans), sinon premier Nominatim
   if(!f){const b=I.find(x=>x.score>=0.6);if(b)f=b}
   if(!f)f=fixN(N[0]);
@@ -821,6 +822,7 @@ async function directionsAB(a,b,vias,alts){
 async function generateAB(a,b,tg,la,lb){
   const D=hav(a,b),cands=[];const nm=rt=>`${la} → ${lb} – ${fr(rt.total/1000)} km, ${Math.round(rt.asc)} m D+`;
   toast('Recherche des itinéraires…',20000);
+  if(D>150000){const rt=await makeCandidate(await freeRoute([a,b]),tg);rt.name=nm(rt);return[rt]}
   for(const p of (await directionsAB(a,b,[],true)).slice(0,3)){try{const rt=await makeCandidate(p,tg);rt.name=nm(rt);cands.push(rt)}catch(e){console.warn(e)}}
   if(!cands.length)throw new Error('Aucun itinéraire entre ces deux points');
   const shortest=Math.min(...cands.map(c=>c.total)),target=tg.km?tg.km*1000:null;
@@ -2184,10 +2186,11 @@ async function genFromUI(opts){
     let end;try{end=await resolvePlace(qe,start)}catch(e){
       // pas d'arrivée près du départ : on regarde si elle existe plus loin, pour donner une explication utile
       let fa=null;try{fa=await resolvePlace(qe)}catch(_){}
-      if(fa)throw new Error(`« ${placeLabel(qe)} » est à ${Math.round(hav(start,fa)/1000).toLocaleString('fr-FR')} km du départ${start.label?` (départ trouvé : ${start.label})`:''}. Un trajet A → B est limité à 250 km : vérifiez le point de départ.`);
+      if(fa)throw new Error(`« ${placeLabel(qe)} » est à ${Math.round(hav(start,fa)/1000).toLocaleString('fr-FR')} km du départ${start.label?` (départ trouvé : ${start.label})`:''}. Vérifiez le point de départ.`);
       throw e}
     const dd=hav(start,end);
-    if(dd>250000)throw new Error(`Arrivée trouvée à ${Math.round(dd/1000)} km du départ (${end.label||qe}). Vérifiez l'orthographe de l'arrivée.`);
+    if(dd>1500000)throw new Error(`Arrivée trouvée à ${Math.round(dd/1000).toLocaleString('fr-FR')} km du départ (${end.label||qe}) : c'est trop long pour un trajet (1 500 km au maximum).`);
+    if(dd>250000&&!confirm(`Trajet très long : ${Math.round(dd/1000)} km à vol d'oiseau jusqu'à ${end.label||qe} (départ : ${start.label||q}).\n\nLe calcul peut prendre une minute, et la sortie durera de nombreuses heures : vous pourrez l'arrêter quand vous voulez.\n\nContinuer ?`))throw new Error('Trajet annulé');
     if(end.label)toast(`Arrivée trouvée : ${end.label}`,5000);
     if(dd<200)throw new Error('Départ et arrivée sont presque au même endroit : choisissez plutôt une boucle');
     list=await generateAB(start,end,tg,placeLabel(q),placeLabel(qe));
