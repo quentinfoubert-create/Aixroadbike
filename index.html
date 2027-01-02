@@ -335,7 +335,7 @@ body.lite .tile,body.lite #climb,body.lite #wk,body.lite #profileWrap{background
     <div class="box">
       <b>🎬 Vidéos YouTube + GPX</b>
       <p class="hint">Une vraie vidéo, filmée en vue cycliste, qui défile à votre vitesse, avec la résistance calculée d'après le GPX. Cherchez sur YouTube une vidéo tournée d'une traite, sans montage (ex. « col du Galibier POV vélo 4K »). Il vous faut aussi la trace de cette même sortie (GPX), souvent donnée en description ou sur Strava.</p>
-      <div class="row"><button id="bVCat" class="pri">🌍 Catalogue : 33 montées filmées dans le monde</button></div>
+      <div class="row"><button id="bVCat" class="pri">🌍 Catalogue : 43 vidéos (montées et plat) dans le monde</button></div>
       <div id="vidCat" style="display:none"></div>
       <b style="display:block;margin-top:10px">Ma bibliothèque</b>
       <div id="vidList"></div>
@@ -997,15 +997,17 @@ function renderVids(){
 }
 const mmss=t=>{t=Math.round(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),x=t%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 const secOf=q=>{q=String(q).trim();if(!q)return 0;const a=q.split(':').map(Number);return a.some(isNaN)?0:a.reduce((s,x)=>s*60+x,0)};
-const FLAG={fr:'🇫🇷 France',it:'🇮🇹 Italie',at:'🇦🇹 Autriche',es:'🇪🇸 Espagne',us:'🇺🇸 États-Unis',ch:'🇨🇭 Suisse'};
+const FLAG={fr:'🇫🇷 France',it:'🇮🇹 Italie',at:'🇦🇹 Autriche',es:'🇪🇸 Espagne',us:'🇺🇸 États-Unis',ch:'🇨🇭 Suisse',de:'🇩🇪 Allemagne',nl:'🇳🇱 Pays-Bas'};
 let VCAT=null;
 $('#bVCat').onclick=async()=>{
   const box=$('#vidCat');if(box.style.display==='block'){box.style.display='none';return}
   box.style.display='block';box.innerHTML='<p class="hint">Chargement…</p>';
   try{VCAT=VCAT||await (await fetch('videos.json')).json()}catch(e){box.innerHTML='<p class="hint">Catalogue indisponible (connexion ?)</p>';return}
-  const groups={};VCAT.forEach((v,i)=>(groups[v.cc]=groups[v.cc]||[]).push(i));
-  box.innerHTML=`<p class="hint">Vidéos choisies parce que leurs auteurs les décrivent comme une montée complète, filmée du pied au sommet. Traces GPX calculées par StreetRide sur la route réelle. Par défaut, la vidéo entière est répartie sur le parcours : rien à régler. Si vous voyez un décalage, corrigez avec ±5 s.</p>`+
+  const typ=box.dataset.t||'col';const groups={};VCAT.forEach((v,i)=>{if((v.type||'col')===typ)(groups[v.cc]=groups[v.cc]||[]).push(i)});
+  const tabs=`<div class="row" style="margin:6px 0"><button class="sm ${typ==='col'?'pri':''}" style="width:auto;padding:6px 12px" data-vty="col">⛰️ Montées</button><button class="sm ${typ==='plat'?'pri':''}" style="width:auto;padding:6px 12px" data-vty="plat">🌊 Plat : lacs, fleuves, bords de mer</button></div>`;
+  box.innerHTML=tabs+`<p class="hint">Vidéos choisies parce que leurs auteurs les décrivent comme un trajet complet, filmé d'une traite. Traces GPX calculées par StreetRide sur la route réelle. Par défaut, la vidéo entière est répartie sur le parcours : rien à régler. Si vous voyez un décalage, corrigez avec ±5 s.</p>`+
    Object.entries(groups).map(([cc,ix])=>`<div style="margin-top:8px"><b>${FLAG[cc]||cc}</b>${ix.map(i=>{const v=VCAT[i];return `<div class="vcard"><img src="https://i.ytimg.com/vi/${v.yt}/mqdefault.jpg" alt="" loading="lazy"><div><b>${esc(v.title)}</b><div class="hint">${fr(v.km)} km · ${v.asc} m D+ · ${v.e0} → ${v.e1} m · ${esc(v.note)}</div></div><span class="sp"></span><a class="sm" style="padding:6px 8px" href="https://youtu.be/${v.yt}" target="_blank" rel="noopener" title="Voir sur YouTube">↗</a><button class="pri sm" style="width:auto;padding:6px 10px" data-vc="${i}">▶ Rouler</button></div>`}).join('')}</div>`).join('');
+  box.querySelectorAll('[data-vty]').forEach(b=>b.onclick=()=>{box.dataset.t=b.dataset.vty;box.style.display='none';$('#bVCat').click()});
   box.querySelectorAll('[data-vc]').forEach(b=>b.onclick=async()=>{const c=VCAT[+b.dataset.vc];
     let v=VIDS.list.find(x=>x.yt===c.yt);if(v&&v.cat&&v.title!==c.title){Object.assign(v,{title:c.title,route:c.route,km:c.km,asc:c.asc,end:null});VIDS.save()}if(!v)v=await addVideoEntry({yt:c.yt,title:c.title,route:c.route,sync:null,off:0,end:null,cat:1});
     await YTM.load(v);});
